@@ -57,7 +57,7 @@ public class ChartsPanel extends JPanel implements ListTableModel.DataView {
     private final JComboBox<Object> posBox = new JComboBox<>();
     private final JSpinner topN = new JSpinner(new SpinnerNumberModel(15, 5, 50, 5));
     private final JSpinner minMinutes = new JSpinner(new SpinnerNumberModel(270, 0, 3420, 90));
-    private final JPanel playerFilters = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+    private final JPanel playerFilters = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
     private final BarChart bar = new BarChart();
     private final LineChart line = new LineChart();
     private final JPanel cards = new JPanel(new CardLayout());
@@ -68,12 +68,10 @@ public class ChartsPanel extends JPanel implements ListTableModel.DataView {
     private boolean updating;
 
     public ChartsPanel() {
-        super(new BorderLayout(0, 10));
-        setBackground(Theme.PAGE);
-        setBorder(Theme.padding(16));
+        Theme.page(this);
 
         List<ChartDef> defs = List.of(
-                new ChartDef("Points race (cumulative points by gameweek)", Kind.PROGRESSION, o -> 0, INT),
+                new ChartDef("Points race by gameweek", Kind.PROGRESSION, o -> 0, INT),
                 team("Teams - points", r -> r.points, INT),
                 team("Teams - points per game", TableRow::pointsPerGame, DEC),
                 team("Teams - goals scored", r -> r.goalsFor, INT),
@@ -99,36 +97,30 @@ public class ChartsPanel extends JPanel implements ListTableModel.DataView {
         defs.forEach(chartBox::addItem);
         chartBox.setSelectedIndex(1);
 
-        JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        top.setOpaque(false);
-        top.add(Theme.label("Chart", Theme.SMALL, Theme.TEXT_SECONDARY));
-        top.add(chartBox);
         playerFilters.setOpaque(false);
-        playerFilters.add(Theme.label("Team", Theme.SMALL, Theme.TEXT_SECONDARY));
-        playerFilters.add(teamBox);
-        playerFilters.add(Theme.label("Position", Theme.SMALL, Theme.TEXT_SECONDARY));
-        playerFilters.add(posBox);
-        playerFilters.add(Theme.label("Top", Theme.SMALL, Theme.TEXT_SECONDARY));
-        playerFilters.add(topN);
-        playerFilters.add(Theme.label("Min. minutes (per-90 charts)", Theme.SMALL, Theme.TEXT_SECONDARY));
-        playerFilters.add(minMinutes);
-        top.add(playerFilters);
+        filter("Team", teamBox);
+        filter("Position", posBox);
+        filter("Top", topN);
+        filter("Min. minutes for per-90", minMinutes);
+        Theme.Toolbar top = new Theme.Toolbar().title("Charts").field("Chart", chartBox).add(playerFilters, 0);
 
         teamChecks.setLayout(new BoxLayout(teamChecks, BoxLayout.Y_AXIS));
         teamChecks.setBackground(Theme.SURFACE);
         JScrollPane checksScroll = new JScrollPane(teamChecks);
-        checksScroll.setBorder(BorderFactory.createTitledBorder(Theme.outline(), "Teams (max 8)"));
-        checksScroll.setPreferredSize(new java.awt.Dimension(190, 400));
+        checksScroll.setBorder(BorderFactory.createEmptyBorder());
+        checksScroll.getVerticalScrollBar().setUnitIncrement(Theme.ROW_H);
+        Theme.Card teamsCard = Theme.titled("Teams", Theme.label("up to 8", Theme.SMALL, Theme.TEXT_MUTED), checksScroll);
+        teamsCard.setPreferredSize(new java.awt.Dimension(208, 400));
 
-        JPanel lineCard = new JPanel(new BorderLayout(10, 0));
+        JPanel lineCard = new JPanel(new BorderLayout(Theme.S4, 0));
         lineCard.setOpaque(false);
-        lineCard.add(checksScroll, BorderLayout.WEST);
-        lineCard.add(framed(line), BorderLayout.CENTER);
+        lineCard.add(teamsCard, BorderLayout.WEST);
+        lineCard.add(Theme.framed(line), BorderLayout.CENTER);
 
         JScrollPane barScroll = new JScrollPane(bar);
-        barScroll.setBorder(Theme.outline());
-        barScroll.getVerticalScrollBar().setUnitIncrement(16);
-        cards.add(barScroll, "bar");
+        barScroll.setBorder(BorderFactory.createEmptyBorder());
+        barScroll.getVerticalScrollBar().setUnitIncrement(Theme.S4);
+        cards.add(Theme.framed(barScroll), "bar");
         cards.add(lineCard, "line");
         cards.setOpaque(false);
 
@@ -140,12 +132,14 @@ public class ChartsPanel extends JPanel implements ListTableModel.DataView {
 
         add(top, BorderLayout.NORTH);
         add(cards, BorderLayout.CENTER);
-        add(Theme.label("Hover over bars or lines for exact values.", Theme.SMALL, Theme.TEXT_MUTED), BorderLayout.SOUTH);
+        add(Theme.note("Hover a bar or line for the exact value"), BorderLayout.SOUTH);
     }
 
-    private static JComponent framed(JComponent c) {
-        c.setBorder(Theme.outline());
-        return c;
+    private void filter(String text, JComponent control) {
+        playerFilters.add(Theme.label(text, Theme.SMALL, Theme.TEXT_SECONDARY));
+        playerFilters.add(javax.swing.Box.createHorizontalStrut(Theme.S2));
+        playerFilters.add(control);
+        playerFilters.add(javax.swing.Box.createHorizontalStrut(Theme.S4));
     }
 
     @Override public void setData(LeagueData data, MatchModel model) {
@@ -168,6 +162,8 @@ public class ChartsPanel extends JPanel implements ListTableModel.DataView {
             JCheckBox cb = new JCheckBox(t.name());
             cb.setOpaque(false);
             cb.setFont(Theme.BASE);
+            cb.setIconTextGap(Theme.S2);
+            cb.setFocusPainted(false);
             cb.addActionListener(e -> toggleTeam(t.id(), cb));
             checkByTeam.put(t.id(), cb);
             teamChecks.add(cb);
@@ -219,7 +215,7 @@ public class ChartsPanel extends JPanel implements ListTableModel.DataView {
                 List<TableRow> rows = new ArrayList<>(data.table());
                 rows.sort(Comparator.comparingDouble((TableRow r) -> def.value().applyAsDouble(r)).reversed());
                 showBars(def, rows.stream().map(r -> r.team.name()).toList(),
-                        rows.stream().mapToDouble(r -> def.value().applyAsDouble(r)).toArray(), Theme.PRIMARY);
+                        rows.stream().mapToDouble(r -> def.value().applyAsDouble(r)).toArray(), Theme.ACCENT);
             }
             case PLAYER -> {
                 cl.show(cards, "bar");
@@ -237,7 +233,7 @@ public class ChartsPanel extends JPanel implements ListTableModel.DataView {
                 ps.sort(Comparator.comparingDouble((Player p) -> def.value().applyAsDouble(p)).reversed());
                 ps = ps.subList(0, Math.min((Integer) topN.getValue(), ps.size()));
                 showBars(def, ps.stream().map(p -> p.webName() + " (" + data.team(p.teamId()).shortName() + ")").toList(),
-                        ps.stream().mapToDouble(p -> def.value().applyAsDouble(p)).toArray(), Theme.SERIES[2]);
+                        ps.stream().mapToDouble(p -> def.value().applyAsDouble(p)).toArray(), Theme.ACCENT);
             }
         }
     }

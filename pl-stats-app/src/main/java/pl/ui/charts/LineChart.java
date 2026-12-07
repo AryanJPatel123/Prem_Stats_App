@@ -59,15 +59,15 @@ public class LineChart extends JComponent {
         g.setColor(getBackground());
         g.fillRect(0, 0, getWidth(), getHeight());
 
-        g.setFont(Theme.TITLE);
+        g.setFont(Theme.H2);
         g.setColor(Theme.TEXT);
-        g.drawString(title, 16, 26);
+        g.drawString(title, 20, 32);
 
         if (series.isEmpty() || series.get(0).values().length < 2) {
             g.setFont(Theme.BASE);
             g.setColor(Theme.TEXT_MUTED);
-            g.drawString(series.isEmpty() ? "Tick one or more teams on the left to plot them."
-                    : "Not enough completed gameweeks yet.", 16, 56);
+            g.drawString(series.isEmpty() ? "Tick one or more teams on the left to plot them"
+                    : "Not enough completed gameweeks yet", 20, 64);
             g.dispose();
             return;
         }
@@ -75,12 +75,12 @@ public class LineChart extends JComponent {
         // Legend row (always present for 2+ series)
         g.setFont(Theme.SMALL);
         FontMetrics fm = g.getFontMetrics();
-        int lx = 16, ly = 46;
+        int lx = 20, ly = 56;
         for (Series s : series) {
             int w = 14 + fm.stringWidth(s.name()) + 16;
-            if (lx + w > getWidth() - 16) { lx = 16; ly += 18; }
+            if (lx + w > getWidth() - 20) { lx = 20; ly += 20; }
             g.setColor(s.color());
-            g.fillRoundRect(lx, ly - 9, 10, 10, 3, 3);
+            g.fillRect(lx, ly - 5, 10, 2);
             g.setColor(Theme.TEXT_SECONDARY);
             g.drawString(s.name(), lx + 14, ly);
             lx += w;
@@ -97,12 +97,13 @@ public class LineChart extends JComponent {
         for (Series s : series) labelRoom = Math.max(labelRoom, g.getFontMetrics().stringWidth(s.name()));
         boolean directLabels = series.size() <= 4;
 
-        left = 48;
+        left = 52;
         right = getWidth() - 20 - (directLabels ? labelRoom + 10 : 0);
-        top = ly + 18;
-        bottom = getHeight() - 40;
+        top = ly + 20;
+        bottom = getHeight() - 48;
 
-        // Grid and y axis labels
+        // Grid and y axis labels (mono, muted)
+        g.setFont(Theme.MONO_SMALL);
         for (double t = 0; t <= yMax + 1e-9; t += step) {
             int y = yFor(t, yMax);
             g.setColor(Theme.GRID);
@@ -117,8 +118,9 @@ public class LineChart extends JComponent {
             String s = String.valueOf(i);
             g.drawString(s, xFor(i) - g.getFontMetrics().stringWidth(s) / 2, bottom + 16);
         }
-        g.setColor(Theme.TEXT_SECONDARY);
-        g.drawString(xLabel, (left + right) / 2 - g.getFontMetrics().stringWidth(xLabel) / 2, bottom + 32);
+        g.setFont(Theme.SMALL);
+        g.setColor(Theme.TEXT_MUTED);
+        g.drawString(xLabel, (left + right) / 2 - g.getFontMetrics().stringWidth(xLabel) / 2, bottom + 36);
 
         // Lines (2px)
         g.setStroke(new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
@@ -170,16 +172,16 @@ public class LineChart extends JComponent {
             int by = top + 4;
             g.setColor(new Color(255, 255, 255, 240));
             g.fillRoundRect(bx, by, boxW, boxH, 8, 8);
-            g.setColor(Theme.GRID);
+            g.setColor(Theme.BORDER);
             g.drawRoundRect(bx, by, boxW, boxH, 8, 8);
             g.setColor(Theme.TEXT);
-            g.setFont(Theme.BOLD.deriveFont(11.5f));
+            g.setFont(Theme.SEMIBOLD.deriveFont(12f));
             g.drawString(xLabel + " " + hoverX, bx + 10, by + 16);
             g.setFont(Theme.SMALL);
             int ry = by + 32;
             for (Series s : sorted) {
                 g.setColor(s.color());
-                g.fillRoundRect(bx + 10, ry - 9, 9, 9, 3, 3);
+                g.fillRect(bx + 10, ry - 5, 10, 2);
                 g.setColor(Theme.TEXT);
                 g.drawString(s.name(), bx + 24, ry);
                 String v = s.values()[hoverX] + " pts";

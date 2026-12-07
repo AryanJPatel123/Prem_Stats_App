@@ -5,9 +5,11 @@ import pl.data.LeagueData.TableRow;
 import pl.stats.MatchModel;
 import pl.ui.ListTableModel.Col;
 
+import javax.swing.Box;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTable;
+import javax.swing.SwingConstants;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
@@ -19,81 +21,79 @@ import java.util.List;
 public class TablePanel extends JPanel implements ListTableModel.DataView {
     private MatchModel model;
     private final ListTableModel<TableRow> tableModel;
-    private final JLabel subtitle = Theme.label("", Theme.SMALL, Theme.TEXT_SECONDARY);
+    private final JLabel title = Theme.label("League table", Theme.TITLE, Theme.TEXT);
+    private final JLabel meta = Theme.label(" ", Theme.MONO_SMALL, Theme.TEXT_MUTED);
 
     public TablePanel() {
-        super(new BorderLayout(0, 10));
-        setBackground(Theme.PAGE);
-        setBorder(Theme.padding(16));
+        Theme.page(this);
 
+        // Club and points lead; the working columns sit one step back in secondary ink.
         tableModel = new ListTableModel<>(List.of(
-                new Col<TableRow>("Pos", Integer.class, 50, r -> r.position, new ZoneRenderer()),
+                new Col<TableRow>("Pos", Integer.class, 52, r -> r.position, new ZoneRenderer()),
                 new Col<TableRow>("Club", String.class, 200, r -> r.team.name()),
-                new Col<TableRow>("P", Integer.class, 40, r -> r.played),
-                new Col<TableRow>("W", Integer.class, 40, r -> r.won),
-                new Col<TableRow>("D", Integer.class, 40, r -> r.drawn),
-                new Col<TableRow>("L", Integer.class, 40, r -> r.lost),
-                new Col<TableRow>("GF", Integer.class, 45, r -> r.goalsFor),
-                new Col<TableRow>("GA", Integer.class, 45, r -> r.goalsAgainst),
-                new Col<TableRow>("GD", Integer.class, 45, TableRow::goalDiff, new SignedRenderer()),
-                new Col<TableRow>("Pts", Integer.class, 50, r -> r.points, boldNumber()),
-                new Col<TableRow>("PPG", Double.class, 55, TableRow::pointsPerGame),
-                new Col<TableRow>("Form (last 5)", String.class, 130, TableRow::lastFive, new Theme.FormRenderer()),
-                new Col<TableRow>("Attack rating", Double.class, 95, r -> model == null ? 0 : model.attack(r.team.id())),
-                new Col<TableRow>("Defence rating", Double.class, 100, r -> model == null ? 0 : model.defence(r.team.id()))
+                new Col<TableRow>("P", Integer.class, 40, r -> r.played, secondary()),
+                new Col<TableRow>("W", Integer.class, 40, r -> r.won, secondary()),
+                new Col<TableRow>("D", Integer.class, 40, r -> r.drawn, secondary()),
+                new Col<TableRow>("L", Integer.class, 40, r -> r.lost, secondary()),
+                new Col<TableRow>("GF", Integer.class, 44, r -> r.goalsFor, secondary()),
+                new Col<TableRow>("GA", Integer.class, 44, r -> r.goalsAgainst, secondary()),
+                new Col<TableRow>("GD", Integer.class, 48, TableRow::goalDiff, new SignedRenderer()),
+                new Col<TableRow>("Pts", Integer.class, 52, r -> r.points, (Theme.NumberRenderer) new Theme.NumberRenderer("%d").strong()),
+                new Col<TableRow>("PPG", Double.class, 56, TableRow::pointsPerGame,
+                        (Theme.NumberRenderer) new Theme.NumberRenderer("%.2f").secondary()),
+                new Col<TableRow>("Form", String.class, 140, TableRow::lastFive, new Theme.FormRenderer()),
+                new Col<TableRow>("Attack", Double.class, 80, r -> model == null ? 0 : model.attack(r.team.id())),
+                new Col<TableRow>("Defence", Double.class, 80, r -> model == null ? 0 : model.defence(r.team.id()))
         ));
         JTable table = tableModel.createTable();
 
-        JPanel header = new JPanel(new BorderLayout());
-        header.setOpaque(false);
-        header.add(Theme.label("League table", Theme.TITLE, Theme.TEXT), BorderLayout.NORTH);
-        header.add(subtitle, BorderLayout.SOUTH);
+        Theme.Toolbar header = new Theme.Toolbar().add(title, 0).right(meta);
 
         add(header, BorderLayout.NORTH);
         add(ListTableModel.scroll(table), BorderLayout.CENTER);
-        add(legend(), BorderLayout.SOUTH);
+        add(footer(), BorderLayout.SOUTH);
+    }
+
+    private static Theme.NumberRenderer secondary() {
+        return (Theme.NumberRenderer) new Theme.NumberRenderer("%d").secondary();
     }
 
     @Override public void setData(LeagueData data, MatchModel model) {
         this.model = model;
         tableModel.setRows(data.table());
-        subtitle.setText("After " + data.results().size() + " matches (up to gameweek " + data.lastCompletedGameweek()
-                + ").  Click any column header to sort.  Attack > 1.00 scores more than average; Defence < 1.00 concedes less than average.");
+        title.setText("Table after gameweek " + data.lastCompletedGameweek());
+        meta.setText(data.results().size() + " matches played");
     }
 
-    private JPanel legend() {
-        JPanel p = new JPanel(new FlowLayout(FlowLayout.LEFT, 14, 0));
+    private JPanel footer() {
+        JPanel p = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
         p.setOpaque(false);
-        p.add(swatch(Theme.ZONE_UCL, "Champions League (1-4)"));
-        p.add(swatch(Theme.ZONE_EUROPE, "Europa / Conference League (5-7)"));
-        p.add(swatch(Theme.ZONE_RELEGATION, "Relegation (18-20)"));
+        p.add(swatch(Theme.ZONE_UCL, "Champions League 1–4"));
+        p.add(Box.createHorizontalStrut(Theme.S5));
+        p.add(swatch(Theme.ZONE_EUROPE, "Europe 5–7"));
+        p.add(Box.createHorizontalStrut(Theme.S5));
+        p.add(swatch(Theme.ZONE_RELEGATION, "Relegation 18–20"));
+        p.add(Box.createHorizontalStrut(Theme.S8));
+        p.add(Theme.label("Attack above 1.00 scores more than an average side, defence below 1.00 concedes less",
+                Theme.SMALL, Theme.TEXT_MUTED));
         return p;
     }
 
     private static JLabel swatch(Color c, String text) {
         JLabel l = Theme.label(text, Theme.SMALL, Theme.TEXT_SECONDARY);
+        l.setIconTextGap(Theme.S2);
         l.setIcon(new javax.swing.Icon() {
-            public void paintIcon(Component comp, Graphics g, int x, int y) { g.setColor(c); g.fillRect(x, y, 4, 14); }
-            public int getIconWidth() { return 8; }
-            public int getIconHeight() { return 14; }
+            public void paintIcon(Component comp, Graphics g, int x, int y) { g.setColor(c); g.fillRect(x, y, 3, 12); }
+            public int getIconWidth() { return 3; }
+            public int getIconHeight() { return 12; }
         });
         return l;
     }
 
-    private static Theme.NumberRenderer boldNumber() {
-        return new Theme.NumberRenderer("%d") {
-            @Override public Component getTableCellRendererComponent(JTable t, Object v, boolean s, boolean f, int row, int col) {
-                super.getTableCellRendererComponent(t, v, s, f, row, col);
-                setFont(Theme.BOLD);
-                return this;
-            }
-        };
-    }
-
-    /** Position number with a coloured stripe marking the table zone. */
+    /** Position number with a 3px stripe marking the table zone. */
     private static class ZoneRenderer extends Theme.NumberRenderer {
         private Color zone;
-        ZoneRenderer() { super("%d"); setHorizontalAlignment(CENTER); }
+        ZoneRenderer() { super("%d"); setHorizontalAlignment(SwingConstants.CENTER); secondary(); }
         @Override public Component getTableCellRendererComponent(JTable t, Object v, boolean s, boolean f, int row, int col) {
             super.getTableCellRendererComponent(t, v, s, f, row, col);
             int pos = v instanceof Integer i ? i : 0;
@@ -103,7 +103,7 @@ public class TablePanel extends JPanel implements ListTableModel.DataView {
         }
         @Override protected void paintComponent(Graphics g) {
             super.paintComponent(g);
-            if (zone != null) { g.setColor(zone); g.fillRect(0, 0, 4, getHeight()); }
+            if (zone != null) { g.setColor(zone); g.fillRect(0, 0, 3, getHeight() - 1); }
         }
     }
 

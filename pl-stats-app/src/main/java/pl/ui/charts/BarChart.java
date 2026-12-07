@@ -4,7 +4,6 @@ import pl.ui.Theme;
 
 import javax.swing.JComponent;
 import javax.swing.ToolTipManager;
-import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.FontMetrics;
@@ -13,20 +12,23 @@ import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
-import java.awt.geom.RoundRectangle2D;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.DoubleFunction;
 
 /**
- * Horizontal bar chart (ranked lists read best horizontally: long labels, easy comparison).
- * Supports negative values, hover highlight and tooltips.
+ * Horizontal ranked bar chart. Bars are neutral; one bar (the leader by default) carries the accent,
+ * so the eye lands on what matters. Rows are a fixed 28px, so a short list stays compact.
  */
 public class BarChart extends JComponent {
+    private static final int PAD = 20, ROW = 28, BAR = 12, TITLE_H = 44;
+
     private String title = "";
+    private String caption = "";
     private List<String> labels = List.of();
     private double[] values = new double[0];
-    private Color color = Theme.PRIMARY;
+    private Color accent = Theme.ACCENT;
+    private int highlight = 0;
     private DoubleFunction<String> format = v -> String.format("%.0f", v);
     private final List<Rectangle> hitAreas = new ArrayList<>();
     private int hover = -1;
@@ -43,16 +45,23 @@ public class BarChart extends JComponent {
         addMouseMotionListener(m);
     }
 
-    public void setData(String title, List<String> labels, double[] values, Color color, DoubleFunction<String> format) {
+    /** @param accent colour of the highlighted bar (index 0 unless {@link #setHighlight} says otherwise) */
+    public void setData(String title, List<String> labels, double[] values, Color accent, DoubleFunction<String> format) {
         this.title = title;
         this.labels = labels;
         this.values = values;
-        this.color = color;
+        this.accent = accent;
         this.format = format;
         this.hover = -1;
+        this.highlight = 0;
         revalidate();
         repaint();
     }
+
+    public void setHighlight(int index) { highlight = index; repaint(); }
+    private String emptyText = "No data for this selection";
+    public void setEmptyText(String text) { emptyText = text; repaint(); }
+    public void setCaption(String caption) { this.caption = caption == null ? "" : caption; repaint(); }
 
     private void setHover(int i) { if (i != hover) { hover = i; repaint(); } }
 
@@ -63,11 +72,11 @@ public class BarChart extends JComponent {
 
     @Override public String getToolTipText(MouseEvent e) {
         int i = indexAt(e.getX(), e.getY());
-        return i < 0 ? null : "<html><b>" + labels.get(i) + "</b><br>" + title + ": " + format.apply(values[i]) + "</html>";
+        return i < 0 ? null : "<html>" + labels.get(i) + "<br>" + title + ": " + format.apply(values[i]) + "</html>";
     }
 
     @Override public Dimension getPreferredSize() {
-        return new Dimension(500, Math.max(200, 56 + labels.size() * 26));
+        return new Dimension(480, TITLE_H + labels.size() * ROW + 28 + PAD);
     }
 
     @Override protected void paintComponent(Graphics g0) {
@@ -77,13 +86,19 @@ public class BarChart extends JComponent {
         g.fillRect(0, 0, getWidth(), getHeight());
         hitAreas.clear();
 
-        g.setFont(Theme.TITLE);
+        g.setFont(Theme.H2);
         g.setColor(Theme.TEXT);
-        g.drawString(title, 16, 26);
+        g.drawString(title, PAD, PAD + 12);
+        if (!caption.isEmpty()) {
+            g.setFont(Theme.SMALL);
+            g.setColor(Theme.TEXT_MUTED);
+            FontMetrics cm = g.getFontMetrics();
+            g.drawString(caption, getWidth() - PAD - cm.stringWidth(caption), PAD + 12);
+        }
         if (labels.isEmpty()) {
             g.setFont(Theme.BASE);
             g.setColor(Theme.TEXT_MUTED);
-            g.drawString("No data for this selection.", 16, 56);
+            g.drawString(emptyText, PAD, TITLE_H + 20);
             g.dispose();
             return;
         }
@@ -92,61 +107,60 @@ public class BarChart extends JComponent {
         FontMetrics fm = g.getFontMetrics();
         int labelW = 0;
         for (String l : labels) labelW = Math.max(labelW, fm.stringWidth(l));
+        g.setFont(Theme.MONO_SMALL);
+        FontMetrics mm = g.getFontMetrics();
         int valueW = 0;
-        for (double v : values) valueW = Math.max(valueW, fm.stringWidth(format.apply(v)));
+        for (double v : values) valueW = Math.max(valueW, mm.stringWidth(format.apply(v)));
 
-        int top = 44, rowH = Math.max(18, Math.min(34, (getHeight() - top - 12) / labels.size()));
-        int left = 16 + labelW + 12, right = getWidth() - 16 - valueW - 8;
+        int top = TITLE_H;
+        int left = PAD + labelW + Theme.S3, right = getWidth() - PAD - valueW - Theme.S2;
         double min = 0, max = 0;
         for (double v : values) { min = Math.min(min, v); max = Math.max(max, v); }
         if (max == min) max = min + 1;
         double scale = (right - left) / (max - min);
         int zeroX = (int) Math.round(left + (0 - min) * scale);
+        int bottom = top + ROW * labels.size();
 
-        // Recessive gridlines at "nice" ticks
-        g.setFont(Theme.SMALL);
+        // Quiet grid at "nice" ticks, mono tick labels underneath.
         double step = niceStep((max - min) / 5);
-        g.setStroke(new BasicStroke(1f));
         for (double t = Math.ceil(min / step) * step; t <= max + 1e-9; t += step) {
             int x = (int) Math.round(left + (t - min) * scale);
             g.setColor(Theme.GRID);
-            g.drawLine(x, top - 4, x, top + rowH * labels.size());
+            g.fillRect(x, top, 1, bottom - top);
             g.setColor(Theme.TEXT_MUTED);
             String s = format.apply(t);
-            g.drawString(s, x - g.getFontMetrics().stringWidth(s) / 2, top + rowH * labels.size() + 14);
+            g.drawString(s, x - mm.stringWidth(s) / 2, bottom + 18);
         }
 
-        int barH = Math.max(8, (int) (rowH * 0.62));
         for (int i = 0; i < labels.size(); i++) {
-            int y = top + i * rowH;
+            int y = top + i * ROW;
             double v = values[i];
             int x1 = (int) Math.round(left + (Math.min(0, v) - min) * scale);
             int x2 = (int) Math.round(left + (Math.max(0, v) - min) * scale);
-            Color fill = v < 0 ? Theme.SERIES[7] : color;
-            if (hover >= 0 && hover != i) fill = blend(fill, Theme.SURFACE, 0.45);
+            boolean lead = i == highlight;
+            Color fill = lead ? accent : i == hover ? new Color(0xa3a3a3) : Theme.NEUTRAL;
             g.setColor(fill);
-            int by = y + (rowH - barH) / 2;
+            int by = y + (ROW - BAR) / 2;
             int w = Math.max(2, x2 - x1);
-            // Square at the baseline, 4px rounded at the data end.
-            g.fill(new RoundRectangle2D.Double(x1, by, w, barH, 8, 8));
-            if (v >= 0) g.fillRect(x1, by, Math.min(4, w), barH);
-            else g.fillRect(x2 - Math.min(4, w), by, Math.min(4, w), barH);
+            g.fillRoundRect(x1, by, w, BAR, 4, 4);
+            // Square at the baseline, rounded at the data end.
+            if (v >= 0) g.fillRect(x1, by, Math.min(4, w), BAR);
+            else g.fillRect(x2 - Math.min(4, w), by, Math.min(4, w), BAR);
 
-            g.setFont(i == hover ? Theme.BOLD : Theme.BASE);
-            fm = g.getFontMetrics();
-            g.setColor(Theme.TEXT);
-            int textY = y + rowH / 2 + fm.getAscent() / 2 - 2;
-            g.drawString(labels.get(i), left - 12 - fm.stringWidth(labels.get(i)), textY);
-            g.setColor(Theme.TEXT_SECONDARY);
+            int textY = y + (ROW - fm.getHeight()) / 2 + fm.getAscent();
+            g.setFont(Theme.BASE);
+            g.setColor(lead || i == hover ? Theme.TEXT : Theme.TEXT_SECONDARY);
+            g.drawString(labels.get(i), left - Theme.S3 - fm.stringWidth(labels.get(i)), textY);
+            g.setFont(Theme.MONO_SMALL);
+            g.setColor(lead ? Theme.TEXT : Theme.TEXT_MUTED);
             String vs = format.apply(v);
-            if (v >= 0) g.drawString(vs, x2 + 6, textY);
-            else g.drawString(vs, x1 - 6 - fm.stringWidth(vs), textY);
+            if (v >= 0) g.drawString(vs, x2 + Theme.S2, textY);
+            else g.drawString(vs, x1 - Theme.S2 - mm.stringWidth(vs), textY);
 
-            hitAreas.add(new Rectangle(0, y, getWidth(), rowH));
+            hitAreas.add(new Rectangle(0, y, getWidth(), ROW));
         }
-        // Baseline
-        g.setColor(Theme.TEXT_MUTED);
-        g.drawLine(zeroX, top - 4, zeroX, top + rowH * labels.size());
+        g.setColor(Theme.BORDER);
+        g.fillRect(zeroX, top, 1, bottom - top);
         g.dispose();
     }
 
@@ -155,12 +169,5 @@ public class BarChart extends JComponent {
         double mag = Math.pow(10, Math.floor(Math.log10(raw)));
         double n = raw / mag;
         return (n < 1.5 ? 1 : n < 3 ? 2 : n < 7 ? 5 : 10) * mag;
-    }
-
-    static Color blend(Color a, Color b, double t) {
-        return new Color(
-                (int) (a.getRed() * (1 - t) + b.getRed() * t),
-                (int) (a.getGreen() * (1 - t) + b.getGreen() * t),
-                (int) (a.getBlue() * (1 - t) + b.getBlue() * t));
     }
 }

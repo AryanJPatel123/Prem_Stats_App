@@ -11,21 +11,16 @@ import pl.stats.MatchModel.Settings;
 import pl.ui.ListTableModel.Col;
 import pl.ui.charts.BarChart;
 
-import javax.swing.BorderFactory;
-import javax.swing.Box;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.JProgressBar;
 import javax.swing.JScrollPane;
 import javax.swing.JSpinner;
 import javax.swing.JSplitPane;
 import javax.swing.SpinnerNumberModel;
 import javax.swing.SwingWorker;
 import java.awt.BorderLayout;
-import java.awt.FlowLayout;
-import java.awt.GridLayout;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -45,22 +40,20 @@ public class ModelCheckPanel extends JPanel implements ListTableModel.DataView {
     private final JComboBox<String> seasonBox = new JComboBox<>();
     private final JSpinner skip = new JSpinner(new SpinnerNumberModel(50, 0, 300, 10));
     private final JButton run = Look.primary(new JButton("Run backtest"));
-    private final JProgressBar progress = new JProgressBar(0, 100);
+    private final RunStatus status = new RunStatus("Not run yet");
 
     private final JComboBox<Object> halfLifeBox = new JComboBox<>(HALF_LIVES);
     private final JComboBox<RhoMode> rhoBox = new JComboBox<>(RhoMode.values());
     private final JSpinner shrinkage = new JSpinner(new SpinnerNumberModel(6.0, 0.0, 30.0, 1.0));
-    private final JLabel current = Theme.label(" ", Theme.SMALL, Theme.TEXT_SECONDARY);
+    private final JLabel current = Theme.label(" ", Theme.SMALL, Theme.TEXT_MUTED);
 
     private final ListTableModel<Score> tableModel;
     private final BarChart chart = new BarChart();
     private double baselineRps = Double.NaN;
 
     public ModelCheckPanel(Consumer<Settings> apply) {
-        super(new BorderLayout(0, 10));
         this.apply = apply;
-        setBackground(Theme.PAGE);
-        setBorder(Theme.padding(16));
+        Theme.page(this);
 
         seasonBox.addItem(POOLED);
         HistoricalData.PAST_SEASONS.values().forEach(seasonBox::addItem);
@@ -73,34 +66,16 @@ public class ModelCheckPanel extends JPanel implements ListTableModel.DataView {
         rhoBox.setSelectedItem(d.rhoMode());
         shrinkage.setValue(d.teamShrinkage());
 
-        JPanel testRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        testRow.setOpaque(false);
-        testRow.add(Theme.label("Model check", Theme.TITLE, Theme.TEXT));
-        testRow.add(Box.createHorizontalStrut(16));
-        testRow.add(Theme.label("Test on", Theme.SMALL, Theme.TEXT_SECONDARY));
-        testRow.add(seasonBox);
-        testRow.add(Theme.label("Skip first", Theme.SMALL, Theme.TEXT_SECONDARY));
-        testRow.add(skip);
-        testRow.add(Theme.label("matches of each season", Theme.SMALL, Theme.TEXT_SECONDARY));
-        testRow.add(run);
-        progress.setStringPainted(true);
-        progress.setString("Not run yet");
-        progress.setPreferredSize(new java.awt.Dimension(170, 22));
-        testRow.add(progress);
+        Theme.Toolbar testRow = new Theme.Toolbar().title("Model check")
+                .field("Test on", seasonBox)
+                .field("Skip first", skip)
+                .add(Theme.label("matches of each season", Theme.SMALL, Theme.TEXT_SECONDARY), Theme.S4)
+                .add(run, Theme.S4)
+                .add(status, 0);
 
-        JPanel settingsRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        settingsRow.setOpaque(false);
-        settingsRow.add(Theme.label("Your settings:", Theme.BOLD, Theme.TEXT));
-        settingsRow.add(Theme.label("Time-weighting half-life (days)", Theme.SMALL, Theme.TEXT_SECONDARY));
-        settingsRow.add(halfLifeBox);
-        settingsRow.add(Theme.label("Dixon-Coles", Theme.SMALL, Theme.TEXT_SECONDARY));
-        settingsRow.add(rhoBox);
-        settingsRow.add(Theme.label("Shrinkage (phantom games)", Theme.SMALL, Theme.TEXT_SECONDARY));
-        settingsRow.add(shrinkage);
         JButton applyBtn = Look.primary(new JButton("Use for predictions"));
-        applyBtn.setToolTipText("Refits the model with these settings and updates every tab");
+        applyBtn.setToolTipText("Refits the model with these settings and updates every screen");
         applyBtn.addActionListener(e -> apply.accept(selectedSettings()));
-        settingsRow.add(applyBtn);
         JButton reset = new JButton("Reset to recommended");
         reset.addActionListener(e -> {
             halfLifeBox.setSelectedItem(d.timeWeighted() ? (int) d.halfLifeDays() : "Off");
@@ -108,13 +83,22 @@ public class ModelCheckPanel extends JPanel implements ListTableModel.DataView {
             shrinkage.setValue(d.teamShrinkage());
             apply.accept(d);
         });
-        settingsRow.add(reset);
+        Theme.Toolbar settingsRow = new Theme.Toolbar()
+                .add(Theme.label("Settings", Theme.H2, Theme.TEXT), Theme.S6)
+                .field("Half-life (days)", halfLifeBox)
+                .field("Dixon-Coles", rhoBox)
+                .field("Shrinkage (games)", shrinkage)
+                .add(applyBtn, Theme.S2)
+                .add(reset, 0);
 
-        JPanel top = new JPanel(new GridLayout(3, 1, 0, 6));
+        Theme.Card settingsCard = new Theme.Card(new BorderLayout(0, Theme.S2), Theme.S4);
+        settingsCard.add(settingsRow, BorderLayout.CENTER);
+        settingsCard.add(current, BorderLayout.SOUTH);
+
+        JPanel top = new JPanel(new BorderLayout(0, Theme.S4));
         top.setOpaque(false);
-        top.add(testRow);
-        top.add(settingsRow);
-        top.add(current);
+        top.add(testRow, BorderLayout.NORTH);
+        top.add(settingsCard, BorderLayout.CENTER);
 
         Theme.NumberRenderer four = new Theme.NumberRenderer("%.4f");
         tableModel = new ListTableModel<>(List.of(
@@ -127,24 +111,28 @@ public class ModelCheckPanel extends JPanel implements ListTableModel.DataView {
                 new Col<Score>("Exact-score log loss", Double.class, 130, s -> nanToNull(s.scoreLogLoss()), four)
         ));
         JScrollPane chartScroll = new JScrollPane(chart);
-        chartScroll.setBorder(Theme.outline());
-        JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, ListTableModel.scroll(tableModel.createTable()), chartScroll);
+        chartScroll.setBorder(null);
+        chartScroll.getViewport().setBackground(Theme.SURFACE);
+        JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT,
+                ListTableModel.scroll(tableModel.createTable()), Theme.framed(chartScroll));
         split.setResizeWeight(0.45);
         split.setBorder(null);
+        split.setOpaque(false);
 
+        chart.setEmptyText("Run a backtest to compare the models");
         run.addActionListener(e -> runBacktest());
 
         add(top, BorderLayout.NORTH);
         add(split, BorderLayout.CENTER);
-        add(Theme.label("<html>Each match is predicted using only results from before that day, exactly as the app would have "
+        add(Theme.note("Each match is predicted using only results from before that day, exactly as the app would have "
                 + "predicted it at the time. RPS (Ranked Probability Score) is the standard football forecasting score: typical good models "
                 + "land around 0.20-0.21. Bookmaker = Pinnacle's pre-match odds with their margin removed (past seasons only; data from "
-                + "football-data.co.uk).</html>", Theme.SMALL, Theme.TEXT_MUTED), BorderLayout.SOUTH);
+                + "football-data.co.uk)."), BorderLayout.SOUTH);
     }
 
     @Override public void setData(LeagueData data, MatchModel model) {
         this.data = data;
-        current.setText("Predictions currently use: " + model.settings().describe()
+        current.setText("Predictions use " + model.settings().describe()
                 + String.format(", shrinkage %.0f  (fitted rho this season: %.3f)", model.settings().teamShrinkage(), model.rho()));
     }
 
@@ -165,8 +153,7 @@ public class ModelCheckPanel extends JPanel implements ListTableModel.DataView {
         Settings mine = selectedSettings();
         double sh = mine.teamShrinkage();
         run.setEnabled(false);
-        progress.setValue(0);
-        progress.setString("Loading seasons...");
+        status.running(0, "Loading seasons");
 
         new SwingWorker<List<Score>, Void>() {
             @Override protected List<Score> doInBackground() throws Exception {
@@ -199,8 +186,7 @@ public class ModelCheckPanel extends JPanel implements ListTableModel.DataView {
             {
                 addPropertyChangeListener(e -> {
                     if ("progress".equals(e.getPropertyName())) {
-                        progress.setValue((Integer) e.getNewValue());
-                        progress.setString("Testing... " + e.getNewValue() + "%");
+                        status.running((Integer) e.getNewValue(), "Testing " + e.getNewValue() + "%");
                     }
                 });
             }
@@ -210,16 +196,19 @@ public class ModelCheckPanel extends JPanel implements ListTableModel.DataView {
                     List<Score> scores = get();
                     baselineRps = scores.get(0).rps();
                     tableModel.setRows(scores);
-                    progress.setString(String.format("%,d matches tested", scores.get(0).matches()));
+                    status.done(String.format("%,d matches tested", scores.get(0).matches()));
                     List<Score> charted = Double.isNaN(baselineRps) ? List.of()
                             : scores.subList(1, scores.size()).stream().filter(s -> !Double.isNaN(s.rps())).toList();
-                    chart.setData("RPS improvement over a model with no team ratings (%, higher = better)",
+                    chart.setData("RPS improvement over no team ratings",
                             charted.stream().map(Score::label).toList(),
                             charted.stream().mapToDouble(s -> improvement(s)).toArray(),
-                            Theme.PRIMARY, v -> String.format("%.1f%%", v));
+                            Theme.ACCENT, v -> String.format("%.1f%%", v));
+                    for (int i = 0; i < charted.size(); i++)
+                        if (charted.get(i).label().startsWith("Your settings")) chart.setHighlight(i);
+                    chart.setCaption("%, higher is better");
                 } catch (Exception ex) {
                     Throwable c = ex.getCause() != null ? ex.getCause() : ex;
-                    progress.setString("Failed");
+                    status.done("Backtest failed");
                     javax.swing.JOptionPane.showMessageDialog(ModelCheckPanel.this,
                             "Backtest failed: " + c.getMessage(), "Model check", javax.swing.JOptionPane.ERROR_MESSAGE);
                 }

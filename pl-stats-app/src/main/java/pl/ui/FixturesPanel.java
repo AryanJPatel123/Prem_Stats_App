@@ -14,7 +14,6 @@ import javax.swing.JPanel;
 import javax.swing.JTable;
 import javax.swing.SwingConstants;
 import java.awt.BorderLayout;
-import java.awt.FlowLayout;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.time.LocalDateTime;
@@ -28,7 +27,7 @@ import java.util.function.Consumer;
 
 /** Results and upcoming fixtures, filterable by team, gameweek and status. */
 public class FixturesPanel extends JPanel implements ListTableModel.DataView {
-    private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("EEE d MMM yyyy  HH:mm");
+    private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("EEE d MMM  HH:mm");
     private static final String ALL_TEAMS = "All teams", ALL_GWS = "All gameweeks";
 
     private LeagueData data;
@@ -38,38 +37,37 @@ public class FixturesPanel extends JPanel implements ListTableModel.DataView {
     private final JComboBox<Object> teamBox = new JComboBox<>();
     private final JComboBox<String> gwBox = new JComboBox<>();
     private final JComboBox<String> statusBox = new JComboBox<>(new String[]{"All matches", "Results", "Upcoming"});
-    private final JLabel count = Theme.label("", Theme.SMALL, Theme.TEXT_SECONDARY);
+    private final JLabel count = Theme.label("", Theme.MONO_SMALL, Theme.TEXT_MUTED);
     private boolean updating;
 
     public FixturesPanel(Consumer<Fixture> openInPredictor) {
-        super(new BorderLayout(0, 10));
-        setBackground(Theme.PAGE);
-        setBorder(Theme.padding(16));
+        Theme.page(this);
 
-        Theme.StripedRenderer centred = new Theme.StripedRenderer();
-        centred.setHorizontalAlignment(SwingConstants.CENTER);
-        Theme.StripedRenderer right = new Theme.StripedRenderer();
-        right.setHorizontalAlignment(SwingConstants.RIGHT);
+        Theme.StripedRenderer score = new Theme.StripedRenderer().mono().align(SwingConstants.CENTER);
+        Theme.StripedRenderer muted = new Theme.StripedRenderer().mono().secondary().align(SwingConstants.CENTER);
+        Theme.StripedRenderer right = new Theme.StripedRenderer().align(SwingConstants.RIGHT);
         Theme.StripedRenderer when = new Theme.StripedRenderer() {
             @Override protected void setValue(Object v) { setText(v instanceof LocalDateTime t ? WHEN.format(t) : "TBC"); }
         };
 
         tableModel = new ListTableModel<>(List.of(
-                new Col<Fixture>("GW", Integer.class, 45, Fixture::gameweek),
-                new Col<Fixture>("Kick-off (local time)", LocalDateTime.class, 170,
-                        f -> f.kickoff() == null ? null : LocalDateTime.ofInstant(f.kickoff(), ZoneId.systemDefault()), when),
+                new Col<Fixture>("GW", Integer.class, 48, Fixture::gameweek,
+                        (Theme.NumberRenderer) new Theme.NumberRenderer("%d").secondary()),
+                new Col<Fixture>("Kick-off", LocalDateTime.class, 150,
+                        f -> f.kickoff() == null ? null : LocalDateTime.ofInstant(f.kickoff(), ZoneId.systemDefault()),
+                        when.secondary()),
                 new Col<Fixture>("Home", String.class, 150, f -> data.team(f.homeId()).name(), right),
-                new Col<Fixture>("Score", String.class, 70, this::scoreText, centred),
+                new Col<Fixture>("Score", String.class, 72, this::scoreText, score),
                 new Col<Fixture>("Away", String.class, 150, f -> data.team(f.awayId()).name()),
                 new Col<Fixture>("Home win", Double.class, 80, f -> prob(f, Prediction::homeWin), new Theme.PercentRenderer()),
                 new Col<Fixture>("Draw", Double.class, 70, f -> prob(f, Prediction::draw), new Theme.PercentRenderer()),
                 new Col<Fixture>("Away win", Double.class, 80, f -> prob(f, Prediction::awayWin), new Theme.PercentRenderer()),
-                new Col<Fixture>("Most likely score", String.class, 120, this::likelyScore, centred),
-                new Col<Fixture>("Difficulty (H/A)", String.class, 110,
-                        f -> f.homeDifficulty() + " / " + f.awayDifficulty(), centred)
+                new Col<Fixture>("Likely score", String.class, 100, this::likelyScore, muted),
+                new Col<Fixture>("FPL difficulty", String.class, 100,
+                        f -> f.homeDifficulty() + " / " + f.awayDifficulty(), muted)
         ));
         table = tableModel.createTable();
-        table.setToolTipText("Double-click a fixture to open it in the Match Predictor");
+        table.setToolTipText("Double-click a fixture to open it in the predictor");
         table.addMouseListener(new MouseAdapter() {
             @Override public void mouseClicked(MouseEvent e) {
                 if (e.getClickCount() == 2) {
@@ -79,23 +77,14 @@ public class FixturesPanel extends JPanel implements ListTableModel.DataView {
             }
         });
 
-        JPanel filters = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        filters.setOpaque(false);
-        filters.add(Theme.label("Fixtures & results", Theme.TITLE, Theme.TEXT));
-        filters.add(javax.swing.Box.createHorizontalStrut(16));
-        filters.add(Theme.label("Team", Theme.SMALL, Theme.TEXT_SECONDARY));
-        filters.add(teamBox);
-        filters.add(Theme.label("Gameweek", Theme.SMALL, Theme.TEXT_SECONDARY));
-        filters.add(gwBox);
-        filters.add(Theme.label("Show", Theme.SMALL, Theme.TEXT_SECONDARY));
-        filters.add(statusBox);
         JButton predict = new JButton("Open in predictor");
         predict.addActionListener(e -> {
             Fixture f = tableModel.selected(table);
             if (f != null) openInPredictor.accept(f);
         });
-        filters.add(predict);
-        filters.add(count);
+        Theme.Toolbar filters = new Theme.Toolbar().title("Fixtures and results")
+                .field("Team", teamBox).field("Gameweek", gwBox).field("Show", statusBox)
+                .right(count).right(predict);
 
         teamBox.addActionListener(e -> refilter());
         gwBox.addActionListener(e -> refilter());
@@ -103,8 +92,8 @@ public class FixturesPanel extends JPanel implements ListTableModel.DataView {
 
         add(filters, BorderLayout.NORTH);
         add(ListTableModel.scroll(table), BorderLayout.CENTER);
-        add(Theme.label("Win/draw probabilities come from the Poisson model (see Match Predictor) and are shown for unplayed fixtures. "
-                + "Difficulty is FPL's 1-5 fixture difficulty rating.", Theme.SMALL, Theme.TEXT_MUTED), BorderLayout.SOUTH);
+        add(Theme.note("Probabilities are from the match model and shown for unplayed fixtures. FPL difficulty is the "
+                + "official 1–5 rating for home and away side. Double-click a row to open it in the predictor."), BorderLayout.SOUTH);
     }
 
     @Override public void setData(LeagueData data, MatchModel model) {
@@ -143,7 +132,7 @@ public class FixturesPanel extends JPanel implements ListTableModel.DataView {
 
     private String scoreText(Fixture f) {
         if (f.homeGoals() != null && f.awayGoals() != null)
-            return f.homeGoals() + " - " + f.awayGoals() + (f.finished() ? "" : " (live)");
+            return f.homeGoals() + " – " + f.awayGoals() + (f.finished() ? "" : " live");
         return "v";
     }
 
@@ -156,6 +145,6 @@ public class FixturesPanel extends JPanel implements ListTableModel.DataView {
         Prediction p = predictions.get(f.id());
         if (p == null) return "";
         double[] top = p.topScores(1).get(0);
-        return (int) top[0] + " - " + (int) top[1];
+        return (int) top[0] + " – " + (int) top[1];
     }
 }

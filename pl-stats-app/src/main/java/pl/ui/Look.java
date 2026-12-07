@@ -3,13 +3,13 @@ package pl.ui;
 import javax.swing.AbstractButton;
 import javax.swing.BorderFactory;
 import javax.swing.ButtonModel;
+import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JFormattedTextField;
 import javax.swing.JProgressBar;
 import javax.swing.JScrollBar;
 import javax.swing.JSpinner;
-import javax.swing.JTabbedPane;
 import javax.swing.UIManager;
 import javax.swing.border.AbstractBorder;
 import javax.swing.border.Border;
@@ -22,14 +22,13 @@ import javax.swing.plaf.basic.BasicComboBoxUI;
 import javax.swing.plaf.basic.BasicProgressBarUI;
 import javax.swing.plaf.basic.BasicScrollBarUI;
 import javax.swing.plaf.basic.BasicSpinnerUI;
-import javax.swing.plaf.basic.BasicTabbedPaneUI;
 import javax.swing.plaf.metal.DefaultMetalTheme;
 import javax.swing.plaf.metal.MetalLookAndFeel;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Cursor;
 import java.awt.Dimension;
-import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
@@ -40,14 +39,16 @@ import java.awt.event.MouseEvent;
 import java.awt.geom.Path2D;
 
 /**
- * A flat, light look for the whole app, built on Metal with a handful of custom UI delegates
- * (buttons, combo boxes, spinners, tabs, scroll bars, progress bars). Install once before any UI is created.
+ * Flat, quiet controls on top of Metal: buttons, combo boxes, spinners, check boxes, scroll bars and
+ * progress bars. Every control is 32px tall with an 8px radius. Install once before any UI is created.
  */
 public final class Look {
     private Look() { }
 
-    /** Client property on a JButton: "primary" (filled purple) or "onDark" (for the purple header). */
+    /** Client property on a JButton: "primary" (filled accent) or "nav" (top navigation item). */
     public static final String VARIANT = "pl.variant";
+    /** Client property on a "nav" button: Boolean.TRUE when it is the current screen. */
+    public static final String SELECTED = "pl.selected";
 
     public static void install() {
         System.setProperty("swing.boldMetal", "false");
@@ -61,36 +62,36 @@ public final class Look {
         UIManager.put("ButtonUI", pkg + "$ButtonUI");
         UIManager.put("ComboBoxUI", pkg + "$ComboUI");
         UIManager.put("SpinnerUI", pkg + "$SpinnerUI");
-        UIManager.put("TabbedPaneUI", pkg + "$TabsUI");
         UIManager.put("ScrollBarUI", pkg + "$ScrollBarUI");
         UIManager.put("ProgressBarUI", pkg + "$ProgressUI");
         UIManager.put("SplitPaneUI", "javax.swing.plaf.basic.BasicSplitPaneUI");
 
         FontUIResource base = new FontUIResource(Theme.BASE);
         for (String k : new String[]{"Label", "Button", "ToggleButton", "CheckBox", "RadioButton", "ComboBox", "List",
-                "TextField", "FormattedTextField", "Spinner", "Table", "TableHeader", "TabbedPane", "ProgressBar",
+                "TextField", "FormattedTextField", "Spinner", "Table", "TableHeader", "ProgressBar",
                 "OptionPane", "Menu", "MenuItem", "PopupMenu", "TitledBorder"}) {
             UIManager.put(k + ".font", base);
         }
         UIManager.put("ToolTip.font", new FontUIResource(Theme.SMALL));
-        UIManager.put("ProgressBar.font", new FontUIResource(Theme.SMALL.deriveFont(Font.BOLD)));
-        UIManager.put("TabbedPane.font", new FontUIResource(Theme.SEMIBOLD));
 
         color("Panel.background", Theme.PAGE);
         color("OptionPane.background", Theme.PAGE);
         color("Label.foreground", Theme.TEXT);
         color("CheckBox.background", Theme.SURFACE);
         color("CheckBox.foreground", Theme.TEXT);
+        UIManager.put("CheckBox.icon", new CheckIcon());
+        UIManager.put("CheckBox.border", BorderFactory.createEmptyBorder(6, 0, 6, 0));
         color("Viewport.background", Theme.SURFACE);
         color("ScrollPane.background", Theme.SURFACE);
+        UIManager.put("ScrollPane.border", BorderFactory.createEmptyBorder());
         color("SplitPane.background", Theme.PAGE);
-        UIManager.put("SplitPane.dividerSize", 10);
+        UIManager.put("SplitPane.dividerSize", Theme.S4);
         UIManager.put("SplitPaneDivider.border", BorderFactory.createEmptyBorder());
         UIManager.put("SplitPane.border", BorderFactory.createEmptyBorder());
 
         color("ToolTip.background", Theme.TEXT);
         color("ToolTip.foreground", Color.WHITE);
-        UIManager.put("ToolTip.border", BorderFactory.createEmptyBorder(5, 8, 5, 8));
+        UIManager.put("ToolTip.border", BorderFactory.createEmptyBorder(6, 8, 6, 8));
 
         color("List.selectionBackground", Theme.SELECTION);
         color("List.selectionForeground", Theme.TEXT);
@@ -100,8 +101,8 @@ public final class Look {
         UIManager.put("PopupMenu.border", BorderFactory.createLineBorder(Theme.BORDER));
         UIManager.put("ComboBox.squareButton", false);
 
-        Border field = BorderFactory.createCompoundBorder(new RoundBorder(Theme.BORDER, 8),
-                BorderFactory.createEmptyBorder(4, 8, 4, 8));
+        Border field = BorderFactory.createCompoundBorder(new RoundBorder(Theme.BORDER, 10),
+                BorderFactory.createEmptyBorder(6, 10, 6, 10));
         UIManager.put("TextField.border", field);
         UIManager.put("FormattedTextField.border", field);
         color("TextField.selectionBackground", Theme.SELECTION);
@@ -123,17 +124,19 @@ public final class Look {
         return g2;
     }
 
+    /** Fixed control height, so a toolbar's buttons, boxes and spinners line up. */
+    private static Dimension controlSize(Dimension d) { return new Dimension(d.width, Theme.CONTROL_H); }
+
     // ---------------------------------------------------------------- borders
 
-    /** A 1px rounded outline. */
+    /** A 1px rounded outline; turns accent-soft while a text field has focus. */
     public static class RoundBorder extends AbstractBorder {
         private final Color color;
         private final int arc;
         public RoundBorder(Color color, int arc) { this.color = color; this.arc = arc; }
         @Override public void paintBorder(Component c, Graphics g, int x, int y, int w, int h) {
             Graphics2D g2 = smooth(g);
-            Color col = c.hasFocus() && c instanceof javax.swing.text.JTextComponent ? Theme.ACCENT : color;
-            g2.setColor(col);
+            g2.setColor(c.hasFocus() && c instanceof javax.swing.text.JTextComponent ? Theme.ACCENT_SOFT : color);
             g2.drawRoundRect(x, y, w - 1, h - 1, arc, arc);
             g2.dispose();
         }
@@ -154,56 +157,125 @@ public final class Look {
             b.setFocusPainted(false);
             b.setContentAreaFilled(false);
             b.setFont(Theme.SEMIBOLD);
-            b.setBorder(BorderFactory.createEmptyBorder(6, 14, 6, 14));
-            b.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+            b.setBorder(BorderFactory.createEmptyBorder(0, 14, 0, 14));
+            b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        }
+
+        @Override public Dimension getPreferredSize(JComponent c) {
+            Dimension d = super.getPreferredSize(c);
+            return "nav".equals(c.getClientProperty(VARIANT)) ? d : controlSize(d);
         }
 
         @Override public void paint(Graphics g, JComponent c) {
             AbstractButton b = (AbstractButton) c;
+            if ("nav".equals(b.getClientProperty(VARIANT))) { paintNav(g, b); return; }
             ButtonModel m = b.getModel();
-            Object variant = b.getClientProperty(VARIANT);
+            boolean primary = "primary".equals(b.getClientProperty(VARIANT));
             boolean hover = m.isRollover() && b.isEnabled(), down = m.isArmed() && m.isPressed();
             Color fill, line, ink;
-            if ("primary".equals(variant)) {
-                fill = down ? Theme.HEADER.darker() : hover ? Theme.ACCENT_HOVER : Theme.HEADER;
+            if (primary) {
+                fill = down ? Theme.ACCENT.darker() : hover ? Theme.ACCENT_HOVER : Theme.ACCENT;
                 line = null;
                 ink = Color.WHITE;
-            } else if ("onDark".equals(variant)) {
-                fill = new Color(255, 255, 255, down ? 70 : hover ? 50 : 30);
-                line = new Color(255, 255, 255, 60);
-                ink = Color.WHITE;
             } else {
-                fill = down ? Theme.HOVER.darker() : hover ? Theme.HOVER : Theme.SURFACE;
-                line = hover ? Theme.ACCENT_SOFT : Theme.BORDER;
+                fill = down ? Theme.NEUTRAL : hover ? Theme.HOVER : Theme.SURFACE;
+                line = Theme.BORDER;
                 ink = Theme.TEXT;
             }
             if (!b.isEnabled()) {
-                fill = withAlpha(fill, fill.getAlpha() / 2);
-                ink = withAlpha(ink, 120);
+                fill = primary ? Theme.mix(Theme.ACCENT, Theme.SURFACE, 0.55) : Theme.SURFACE;
+                ink = primary ? Color.WHITE : Theme.TEXT_MUTED;
             }
             Graphics2D g2 = smooth(g);
-            int w = c.getWidth(), h = c.getHeight();
+            int w = c.getWidth(), h = c.getHeight(), arc = Theme.RADIUS_CONTROL * 2;
             g2.setColor(fill);
-            g2.fillRoundRect(0, 0, w - 1, h - 1, 10, 10);
+            g2.fillRoundRect(0, 0, w - 1, h - 1, arc, arc);
             if (line != null) {
                 g2.setColor(line);
-                g2.drawRoundRect(0, 0, w - 1, h - 1, 10, 10);
+                g2.drawRoundRect(0, 0, w - 1, h - 1, arc, arc);
             }
-            if (b.isFocusOwner() && !"onDark".equals(variant)) {
+            if (b.isFocusOwner()) focusRing(g2, w, h);
+            text(g2, b, ink, w, h);
+            g2.dispose();
+        }
+
+        /** Top navigation item: secondary text, primary when hovered or current, accent underline when current. */
+        private static void paintNav(Graphics g, AbstractButton b) {
+            boolean selected = Boolean.TRUE.equals(b.getClientProperty(SELECTED));
+            boolean hover = b.getModel().isRollover() && b.isEnabled();
+            Graphics2D g2 = smooth(g);
+            int w = b.getWidth(), h = b.getHeight();
+            if (hover && !selected) {
+                g2.setColor(Theme.HOVER);
+                g2.fillRoundRect(2, (h - 32) / 2, w - 4, 32, 16, 16);
+            }
+            if (selected) {
+                g2.setColor(b.isEnabled() ? Theme.ACCENT : Theme.ACCENT_SOFT);
+                g2.fillRect(Theme.S3, h - 2, w - 2 * Theme.S3, 2);
+            }
+            if (b.isFocusOwner()) {
                 g2.setColor(Theme.ACCENT_SOFT);
                 g2.setStroke(new BasicStroke(2f));
-                g2.drawRoundRect(1, 1, w - 3, h - 3, 9, 9);
+                g2.drawRoundRect(2, (h - 32) / 2, w - 5, 31, 16, 16);
             }
+            Color ink = !b.isEnabled() ? Theme.TEXT_MUTED : selected || hover ? Theme.TEXT : Theme.TEXT_SECONDARY;
+            text(g2, b, ink, w, h);
+            g2.dispose();
+        }
+
+        private static void focusRing(Graphics2D g2, int w, int h) {
+            g2.setColor(Theme.ACCENT_SOFT);
+            g2.setStroke(new BasicStroke(2f));
+            g2.drawRoundRect(1, 1, w - 3, h - 3, 14, 14);
+        }
+
+        private static void text(Graphics2D g2, AbstractButton b, Color ink, int w, int h) {
             g2.setFont(b.getFont());
             g2.setColor(ink);
             FontMetrics fm = g2.getFontMetrics();
             String text = b.getText() == null ? "" : b.getText();
             g2.drawString(text, (w - fm.stringWidth(text)) / 2, (h - fm.getHeight()) / 2 + fm.getAscent());
-            g2.dispose();
         }
     }
 
-    private static Color withAlpha(Color c, int a) { return new Color(c.getRed(), c.getGreen(), c.getBlue(), Math.max(0, Math.min(255, a))); }
+    /** Marks a button as the main action of its screen. */
+    public static <T extends AbstractButton> T primary(T b) {
+        b.putClientProperty(VARIANT, "primary");
+        return b;
+    }
+
+    // ---------------------------------------------------------------- check boxes
+
+    /** 16px rounded box; filled accent with a white tick when selected. */
+    private static class CheckIcon implements Icon {
+        public int getIconWidth() { return 16; }
+        public int getIconHeight() { return 16; }
+        public void paintIcon(Component c, Graphics g, int x, int y) {
+            AbstractButton b = (AbstractButton) c;
+            boolean on = b.isSelected();
+            Graphics2D g2 = smooth(g);
+            g2.setColor(on ? Theme.ACCENT : Theme.SURFACE);
+            g2.fillRoundRect(x, y, 15, 15, 8, 8);
+            if (!on) {
+                g2.setColor(b.getModel().isRollover() ? Theme.TEXT_MUTED : Theme.BORDER);
+                g2.drawRoundRect(x, y, 15, 15, 8, 8);
+            } else {
+                Path2D p = new Path2D.Double();
+                p.moveTo(x + 4, y + 8);
+                p.lineTo(x + 7, y + 11);
+                p.lineTo(x + 12, y + 5);
+                g2.setColor(Color.WHITE);
+                g2.setStroke(new BasicStroke(1.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g2.draw(p);
+            }
+            if (b.isFocusOwner()) {
+                g2.setColor(Theme.ACCENT_SOFT);
+                g2.setStroke(new BasicStroke(1.5f));
+                g2.drawRoundRect(x - 2, y - 2, 19, 19, 10, 10);
+            }
+            g2.dispose();
+        }
+    }
 
     // ---------------------------------------------------------------- combo boxes
 
@@ -214,16 +286,18 @@ public final class Look {
         p.lineTo(cx, cy + 2 * d);
         p.lineTo(cx + 4, cy - 2 * d);
         g2.setColor(color);
-        g2.setStroke(new BasicStroke(1.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g2.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
         g2.draw(p);
     }
 
     private static class ChevronButton extends JButton {
         private final boolean up;
         private final int width;
-        ChevronButton(boolean up, int width) {
+        private final boolean hoverFill;
+        ChevronButton(boolean up, int width, boolean hoverFill) {
             this.up = up;
             this.width = width;
+            this.hoverFill = hoverFill;
             setOpaque(false);
             setBorder(BorderFactory.createEmptyBorder());
             setContentAreaFilled(false);
@@ -231,20 +305,26 @@ public final class Look {
             setRolloverEnabled(true);
         }
         @Override public void updateUI() { setUI(new BasicButtonUI()); }
-        @Override public Dimension getPreferredSize() { return new Dimension(width, 12); }
+        @Override public Dimension getPreferredSize() { return new Dimension(width, 14); }
         @Override protected void paintComponent(Graphics g) {
             Graphics2D g2 = smooth(g);
-            if (getModel().isRollover()) {
+            if (hoverFill && getModel().isRollover()) {
                 g2.setColor(Theme.HOVER);
                 g2.fillRect(0, 0, getWidth(), getHeight());
             }
-            chevron(g2, getWidth() / 2, getHeight() / 2, up, isEnabled() ? Theme.TEXT_SECONDARY : Theme.TEXT_MUTED);
+            chevron(g2, getWidth() / 2 - (hoverFill ? 0 : 2), getHeight() / 2, up,
+                    isEnabled() ? Theme.TEXT_SECONDARY : Theme.TEXT_MUTED);
             g2.dispose();
         }
     }
 
     public static class ComboUI extends BasicComboBoxUI {
         public static ComponentUI createUI(JComponent c) { return new ComboUI(); }
+        private boolean over;
+        private final MouseAdapter hover = new MouseAdapter() {
+            @Override public void mouseEntered(MouseEvent e) { over = true; comboBox.repaint(); }
+            @Override public void mouseExited(MouseEvent e) { over = false; comboBox.repaint(); }
+        };
 
         @Override protected void installDefaults() {
             super.installDefaults();
@@ -252,41 +332,32 @@ public final class Look {
             comboBox.setBorder(BorderFactory.createEmptyBorder(1, 1, 1, 1));
             comboBox.setBackground(Theme.SURFACE);
             comboBox.setForeground(Theme.TEXT);
-            comboBox.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
-            padding = new InsetsUIResource(4, 9, 4, 4);
+            comboBox.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            padding = new InsetsUIResource(0, 10, 0, 4);
             comboBox.addMouseListener(hover);
         }
+
         @Override protected void uninstallDefaults() {
             comboBox.removeMouseListener(hover);
             super.uninstallDefaults();
         }
 
-        private boolean over;
-        private final MouseAdapter hover = new MouseAdapter() {
-            @Override public void mouseEntered(MouseEvent e) { over = true; comboBox.repaint(); }
-            @Override public void mouseExited(MouseEvent e) { over = false; comboBox.repaint(); }
-        };
-
         @Override protected JButton createArrowButton() {
-            JButton b = new ChevronButton(false, 24) {
-                @Override protected void paintComponent(Graphics g) {
-                    Graphics2D g2 = smooth(g);
-                    chevron(g2, getWidth() / 2 - 2, getHeight() / 2, false,
-                            isEnabled() ? Theme.TEXT_SECONDARY : Theme.TEXT_MUTED);
-                    g2.dispose();
-                }
-            };
+            JButton b = new ChevronButton(false, 28, false);
             b.setName("ComboBox.arrowButton");
             return b;
         }
 
+        @Override public Dimension getPreferredSize(JComponent c) { return controlSize(super.getPreferredSize(c)); }
+        @Override public Dimension getMinimumSize(JComponent c) { return controlSize(super.getMinimumSize(c)); }
+
         @Override public void paint(Graphics g, JComponent c) {
             Graphics2D g2 = smooth(g);
-            int w = c.getWidth(), h = c.getHeight();
+            int w = c.getWidth(), h = c.getHeight(), arc = Theme.RADIUS_CONTROL * 2;
             g2.setColor(over && c.isEnabled() ? Theme.HOVER : Theme.SURFACE);
-            g2.fillRoundRect(0, 0, w - 1, h - 1, 10, 10);
+            g2.fillRoundRect(0, 0, w - 1, h - 1, arc, arc);
             g2.setColor(comboBox.isPopupVisible() || comboBox.hasFocus() ? Theme.ACCENT_SOFT : Theme.BORDER);
-            g2.drawRoundRect(0, 0, w - 1, h - 1, 10, 10);
+            g2.drawRoundRect(0, 0, w - 1, h - 1, arc, arc);
             g2.dispose();
             if (!comboBox.isEditable()) paintCurrentValue(g, rectangleForCurrentValue(), false);
         }
@@ -301,11 +372,6 @@ public final class Look {
             currentValuePane.paintComponent(g, r, comboBox, bounds.x, bounds.y, bounds.width, bounds.height,
                     r instanceof JComponent);
         }
-
-        @Override protected Dimension getDefaultSize() {
-            Dimension d = super.getDefaultSize();
-            return new Dimension(d.width, Math.max(d.height, 20));
-        }
     }
 
     // ---------------------------------------------------------------- spinners
@@ -316,24 +382,24 @@ public final class Look {
         @Override protected void installDefaults() {
             super.installDefaults();
             spinner.setOpaque(false);
-            spinner.setBorder(new RoundBorder(Theme.BORDER, 10));
+            spinner.setBorder(new RoundBorder(Theme.BORDER, Theme.RADIUS_CONTROL * 2));
         }
 
         @Override protected Component createNextButton() {
-            ChevronButton b = new ChevronButton(true, 20);
+            ChevronButton b = new ChevronButton(true, 24, true);
             b.setName("Spinner.nextButton");
             installNextButtonListeners(b);
             return b;
         }
 
         @Override protected Component createPreviousButton() {
-            ChevronButton b = new ChevronButton(false, 20);
+            ChevronButton b = new ChevronButton(false, 24, true);
             b.setName("Spinner.previousButton");
             installPreviousButtonListeners(b);
             return b;
         }
 
-        @Override protected javax.swing.JComponent createEditor() {
+        @Override protected JComponent createEditor() {
             JComponent editor = super.createEditor();
             styleEditor(editor);
             return editor;
@@ -348,95 +414,21 @@ public final class Look {
             editor.setOpaque(false);
             if (editor instanceof JSpinner.DefaultEditor de) {
                 JFormattedTextField tf = de.getTextField();
-                tf.setBorder(BorderFactory.createEmptyBorder(3, 8, 3, 4));
+                tf.setBorder(BorderFactory.createEmptyBorder(0, 10, 0, 4));
                 tf.setOpaque(false);
             }
         }
 
+        // BasicSpinnerUI leaves sizing to its layout manager, so ask the layout and pin the height.
+        @Override public Dimension getPreferredSize(JComponent c) { return controlSize(c.getLayout().preferredLayoutSize(c)); }
+
         @Override public void paint(Graphics g, JComponent c) {
             Graphics2D g2 = smooth(g);
             g2.setColor(Theme.SURFACE);
-            g2.fillRoundRect(0, 0, c.getWidth() - 1, c.getHeight() - 1, 10, 10);
+            g2.fillRoundRect(0, 0, c.getWidth() - 1, c.getHeight() - 1, Theme.RADIUS_CONTROL * 2, Theme.RADIUS_CONTROL * 2);
             g2.dispose();
             super.paint(g, c);
         }
-    }
-
-    // ---------------------------------------------------------------- tabs
-
-    /** Flat tab strip that sits on the purple header, with a bright underline under the selected tab. */
-    public static class TabsUI extends BasicTabbedPaneUI {
-        public static ComponentUI createUI(JComponent c) { return new TabsUI(); }
-        private int hoverTab = -1;
-
-        @Override protected void installDefaults() {
-            super.installDefaults();
-            tabInsets = new Insets(9, 14, 11, 14);
-            selectedTabPadInsets = new Insets(0, 0, 0, 0);
-            tabAreaInsets = new Insets(0, 10, 0, 10);
-            contentBorderInsets = new Insets(0, 0, 0, 0);
-            tabRunOverlay = 0;
-            tabPane.setOpaque(true);
-            tabPane.setBackground(Theme.PAGE);
-            tabPane.setFont(Theme.SEMIBOLD);
-        }
-
-        @Override protected void installListeners() {
-            super.installListeners();
-            tabPane.addMouseMotionListener(motion);
-            tabPane.addMouseListener(motion);
-        }
-
-        private final MouseAdapter motion = new MouseAdapter() {
-            @Override public void mouseMoved(MouseEvent e) { setHover(tabForCoordinate(tabPane, e.getX(), e.getY())); }
-            @Override public void mouseExited(MouseEvent e) { setHover(-1); }
-        };
-
-        private void setHover(int i) { if (i != hoverTab) { hoverTab = i; tabPane.repaint(); } }
-
-        @Override public void paint(Graphics g, JComponent c) {
-            int h = calculateTabAreaHeight(JTabbedPane.TOP, runCount, maxTabHeight);
-            g.setColor(Theme.HEADER);
-            g.fillRect(0, 0, c.getWidth(), h);
-            super.paint(g, c);
-        }
-
-        @Override protected int calculateTabWidth(int placement, int tabIndex, FontMetrics metrics) {
-            return super.calculateTabWidth(placement, tabIndex, metrics) + 2;
-        }
-
-        @Override protected void paintTabBackground(Graphics g, int p, int i, int x, int y, int w, int h, boolean sel) {
-            if (i == hoverTab && !sel && tabPane.isEnabled()) {
-                Graphics2D g2 = smooth(g);
-                g2.setColor(new Color(255, 255, 255, 18));
-                g2.fillRoundRect(x + 2, y + 4, w - 4, h - 8, 8, 8);
-                g2.dispose();
-            }
-        }
-
-        @Override protected void paintTabBorder(Graphics g, int p, int i, int x, int y, int w, int h, boolean sel) {
-            if (sel) {
-                Graphics2D g2 = smooth(g);
-                g2.setColor(tabPane.isEnabled() ? Theme.HIGHLIGHT : withAlpha(Theme.HIGHLIGHT, 90));
-                g2.fillRoundRect(x + 10, y + h - 3, w - 20, 3, 3, 3);
-                g2.dispose();
-            }
-        }
-
-        @Override protected void paintText(Graphics g, int p, Font font, FontMetrics fm, int i, String title,
-                                           Rectangle textRect, boolean sel) {
-            Graphics2D g2 = smooth(g);
-            g2.setFont(font);
-            int alpha = !tabPane.isEnabled() ? 90 : sel ? 255 : i == hoverTab ? 225 : 175;
-            g2.setColor(new Color(255, 255, 255, alpha));
-            g2.drawString(title, textRect.x, textRect.y + fm.getAscent());
-            g2.dispose();
-        }
-
-        @Override protected void paintFocusIndicator(Graphics g, int p, Rectangle[] r, int i, Rectangle ir, Rectangle tr, boolean sel) { }
-        @Override protected void paintContentBorder(Graphics g, int p, int i) { }
-        @Override protected int getTabLabelShiftY(int p, int i, boolean sel) { return 0; }
-        @Override protected int getTabLabelShiftX(int p, int i, boolean sel) { return 0; }
     }
 
     // ---------------------------------------------------------------- scroll bars
@@ -445,7 +437,7 @@ public final class Look {
         public static ComponentUI createUI(JComponent c) { return new ScrollBarUI(); }
 
         @Override protected void configureScrollBarColors() {
-            thumbColor = new Color(0xcac6cf);
+            thumbColor = new Color(0xcfcfcf);
             trackColor = Theme.SURFACE;
         }
 
@@ -461,7 +453,7 @@ public final class Look {
         }
 
         @Override public Dimension getPreferredSize(JComponent c) {
-            return scrollbar.getOrientation() == JScrollBar.VERTICAL ? new Dimension(11, 48) : new Dimension(48, 11);
+            return scrollbar.getOrientation() == JScrollBar.VERTICAL ? new Dimension(12, 48) : new Dimension(48, 12);
         }
 
         @Override protected void paintTrack(Graphics g, JComponent c, Rectangle r) {
@@ -472,17 +464,18 @@ public final class Look {
         @Override protected void paintThumb(Graphics g, JComponent c, Rectangle r) {
             if (r.isEmpty() || !scrollbar.isEnabled()) return;
             Graphics2D g2 = smooth(g);
-            g2.setColor(isDragging || isThumbRollover() ? new Color(0x9d97a3) : thumbColor);
-            boolean v = scrollbar.getOrientation() == JScrollBar.VERTICAL;
-            int pad = 3;
-            if (v) g2.fillRoundRect(r.x + pad, r.y + 2, r.width - 2 * pad, r.height - 4, 6, 6);
-            else g2.fillRoundRect(r.x + 2, r.y + pad, r.width - 4, r.height - 2 * pad, 6, 6);
+            g2.setColor(isDragging || isThumbRollover() ? new Color(0xa3a3a3) : thumbColor);
+            int pad = 4;
+            if (scrollbar.getOrientation() == JScrollBar.VERTICAL)
+                g2.fillRoundRect(r.x + pad, r.y + 4, r.width - 2 * pad, r.height - 8, 4, 4);
+            else g2.fillRoundRect(r.x + 4, r.y + pad, r.width - 8, r.height - 2 * pad, 4, 4);
             g2.dispose();
         }
     }
 
     // ---------------------------------------------------------------- progress bars
 
+    /** A 4px track; the fill is the accent. Text, if any, lives in a label next to it, not on the bar. */
     public static class ProgressUI extends BasicProgressBarUI {
         public static ComponentUI createUI(JComponent c) { return new ProgressUI(); }
 
@@ -490,33 +483,23 @@ public final class Look {
             super.installDefaults();
             progressBar.setBorder(BorderFactory.createEmptyBorder());
             progressBar.setOpaque(false);
-            progressBar.setForeground(Theme.HEADER);
+            progressBar.setStringPainted(false);
         }
-
-        @Override protected Color getSelectionForeground() { return Color.WHITE; }
-        @Override protected Color getSelectionBackground() { return Theme.TEXT_SECONDARY; }
 
         @Override protected void paintDeterminate(Graphics g, JComponent c) {
             JProgressBar pb = (JProgressBar) c;
             Graphics2D g2 = smooth(g);
-            int w = c.getWidth(), h = c.getHeight();
+            int w = c.getWidth(), h = 4, y = (c.getHeight() - h) / 2;
             g2.setColor(Theme.TRACK);
-            g2.fillRoundRect(0, 0, w, h, h, h);
-            int amount = getAmountFull(new Insets(0, 0, 0, 0), w, h);
+            g2.fillRoundRect(0, y, w, h, h, h);
+            int amount = (int) Math.round(w * pb.getPercentComplete());
             if (amount > 0) {
-                g2.setColor(Theme.HEADER);
-                g2.fillRoundRect(0, 0, Math.max(amount, h), h, h, h);
+                g2.setColor(Theme.ACCENT);
+                g2.fillRoundRect(0, y, Math.max(amount, h), h, h, h);
             }
             g2.dispose();
-            if (pb.isStringPainted()) paintString(g, 0, 0, w, h, amount, new Insets(0, 0, 0, 0));
         }
 
-        @Override protected Dimension getPreferredInnerHorizontal() { return new Dimension(160, 22); }
-    }
-
-    /** Marks a button as the main action of its screen. */
-    public static <T extends AbstractButton> T primary(T b) {
-        b.putClientProperty(VARIANT, "primary");
-        return b;
+        @Override protected Dimension getPreferredInnerHorizontal() { return new Dimension(120, 8); }
     }
 }

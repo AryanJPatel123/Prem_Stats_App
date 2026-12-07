@@ -52,11 +52,21 @@ public class ListTableModel<T> extends AbstractTableModel {
         return table;
     }
 
-    public static JScrollPane scroll(JTable table) {
+    /** The table in a scroll pane, framed as a card. */
+    public static Theme.Card scroll(JTable table) {
         JScrollPane sp = new JScrollPane(table);
-        sp.setBorder(Theme.outline());
+        sp.setBorder(javax.swing.BorderFactory.createEmptyBorder());
+        sp.setViewportBorder(null);
         sp.getViewport().setBackground(Theme.SURFACE);
-        return sp;
+        sp.getVerticalScrollBar().setUnitIncrement(Theme.ROW_H);
+        sp.setCorner(JScrollPane.UPPER_RIGHT_CORNER, corner());
+        return Theme.framed(sp);
+    }
+
+    private static javax.swing.JComponent corner() {
+        javax.swing.JPanel c = new javax.swing.JPanel();
+        c.setBackground(Theme.SURFACE);
+        return c;
     }
 
     /** Selected row's object, translating through the sorter. */

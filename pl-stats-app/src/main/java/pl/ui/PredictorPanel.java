@@ -10,11 +10,11 @@ import pl.ui.ListTableModel.Col;
 import pl.ui.charts.OutcomeBar;
 import pl.ui.charts.ScoreHeatmap;
 
-import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JSplitPane;
@@ -24,6 +24,9 @@ import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
+import java.awt.FontMetrics;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.GridLayout;
 import java.util.List;
 
@@ -36,28 +39,18 @@ public class PredictorPanel extends JPanel implements ListTableModel.DataView {
     private final OutcomeBar outcome = new OutcomeBar();
     private final ScoreHeatmap heatmap = new ScoreHeatmap();
     private final JLabel headline = Theme.label(" ", Theme.HERO, Theme.TEXT);
-    private final JLabel context = Theme.label(" ", Theme.SMALL, Theme.TEXT_SECONDARY);
-    private final JPanel statGrid = new JPanel(new GridLayout(2, 4, 10, 10));
-    private final JPanel topScores = new JPanel();
+    private final JLabel scorebug = Theme.label(" ", Theme.MONO, Theme.TEXT);
+    private final JLabel context = Theme.label(" ", Theme.SMALL, Theme.TEXT_MUTED);
+    private final MarketRow[] markets = new MarketRow[8];
+    private final JPanel likely = new JPanel(new GridLayout(0, 1, 0, 0));
     private final JComboBox<String> gwBox = new JComboBox<>();
     private final ListTableModel<Object[]> gwModel; // {Fixture, Prediction}
     private boolean updating;
 
     public PredictorPanel() {
-        super(new BorderLayout(0, 10));
-        setBackground(Theme.PAGE);
-        setBorder(Theme.padding(16));
+        Theme.page(this);
 
-        JPanel pick = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        pick.setOpaque(false);
-        pick.add(Theme.label("Match predictor", Theme.TITLE, Theme.TEXT));
-        pick.add(Box.createHorizontalStrut(16));
-        pick.add(Theme.label("Home", Theme.SMALL, Theme.TEXT_SECONDARY));
-        pick.add(homeBox);
-        pick.add(Theme.label("v", Theme.BOLD, Theme.TEXT));
-        pick.add(awayBox);
-        pick.add(Theme.label("Away", Theme.SMALL, Theme.TEXT_SECONDARY));
-        JButton swap = new JButton("Swap home/away");
+        JButton swap = new JButton("Swap sides");
         swap.addActionListener(e -> {
             Object h = homeBox.getSelectedItem();
             updating = true;
@@ -66,58 +59,89 @@ public class PredictorPanel extends JPanel implements ListTableModel.DataView {
             updating = false;
             predict();
         });
-        pick.add(swap);
         homeBox.addActionListener(e -> predict());
         awayBox.addActionListener(e -> predict());
+        Theme.Toolbar pick = new Theme.Toolbar().title("Match predictor")
+                .field("Home", homeBox).field("Away", awayBox).add(swap, 0);
 
-        // ---- left: headline, outcome bar, stat cards, top scores
-        JPanel left = new JPanel();
-        left.setLayout(new BoxLayout(left, BoxLayout.Y_AXIS));
+        // ---- hero: the fixture, its expected-goals scorebug, and the three outcomes
+        JPanel bugRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        bugRow.setOpaque(false);
+        bugRow.add(scorebug);
+        bugRow.add(Box.createHorizontalStrut(Theme.S3));
+        bugRow.add(Theme.label("expected goals", Theme.SMALL, Theme.TEXT_MUTED));
+
+        JPanel heroBody = new JPanel();
+        heroBody.setLayout(new BoxLayout(heroBody, BoxLayout.Y_AXIS));
+        heroBody.setOpaque(false);
+        for (JComponent c : new JComponent[]{headline, bugRow, context, outcome}) c.setAlignmentX(Component.LEFT_ALIGNMENT);
+        bugRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 20));
+        outcome.setMaximumSize(new Dimension(Integer.MAX_VALUE, 84));
+        heroBody.add(headline);
+        heroBody.add(Box.createVerticalStrut(Theme.S1));
+        heroBody.add(bugRow);
+        heroBody.add(Box.createVerticalStrut(Theme.S1));
+        heroBody.add(context);
+        heroBody.add(Box.createVerticalStrut(Theme.S6));
+        heroBody.add(outcome);
+        Theme.Card hero = new Theme.Card(new BorderLayout(), Theme.S6);
+        hero.add(heroBody, BorderLayout.CENTER);
+
+        // ---- markets: eight probabilities with their fair odds, as two short lists
+        JPanel goals = column("Goals"), sides = column("Each side");
+        for (int i = 0; i < markets.length; i++) {
+            markets[i] = new MarketRow();
+            (i < 4 ? goals : sides).add(markets[i]);
+        }
+        JPanel marketCols = new JPanel(new GridLayout(1, 2, Theme.S8, 0));
+        marketCols.setOpaque(false);
+        marketCols.add(goals);
+        marketCols.add(sides);
+        JPanel marketBody = new JPanel(new BorderLayout());
+        marketBody.setOpaque(false);
+        marketBody.add(marketCols, BorderLayout.NORTH);
+        Theme.Card marketCard = Theme.titled("Markets",
+                Theme.label("probability   fair odds", Theme.MONO_SMALL, Theme.TEXT_MUTED), marketBody);
+
+        JPanel left = new JPanel(new BorderLayout(0, Theme.S4));
         left.setOpaque(false);
-        headline.setAlignmentX(Component.LEFT_ALIGNMENT);
-        context.setAlignmentX(Component.LEFT_ALIGNMENT);
-        outcome.setAlignmentX(Component.LEFT_ALIGNMENT);
-        outcome.setMaximumSize(new Dimension(Integer.MAX_VALUE, 92));
-        statGrid.setOpaque(false);
-        statGrid.setAlignmentX(Component.LEFT_ALIGNMENT);
-        statGrid.setMaximumSize(new Dimension(Integer.MAX_VALUE, 160));
-        topScores.setLayout(new BoxLayout(topScores, BoxLayout.Y_AXIS));
-        topScores.setOpaque(false);
-        topScores.setAlignmentX(Component.LEFT_ALIGNMENT);
-        left.add(headline);
-        left.add(context);
-        left.add(Box.createVerticalStrut(14));
-        left.add(outcome);
-        left.add(Box.createVerticalStrut(10));
-        left.add(statGrid);
-        left.add(Box.createVerticalStrut(14));
-        left.add(topScores);
-        left.add(Box.createVerticalGlue());
+        left.add(hero, BorderLayout.NORTH);
+        left.add(marketCard, BorderLayout.CENTER);
 
-        JPanel matchArea = new JPanel(new BorderLayout(20, 0));
+        // ---- scorelines: the heatmap and the five likeliest scores
+        likely.setOpaque(false);
+        JPanel scoreBody = new JPanel(new BorderLayout(0, Theme.S4));
+        scoreBody.setOpaque(false);
+        JPanel likelyWrap = new JPanel(new BorderLayout());
+        likelyWrap.setOpaque(false);
+        likelyWrap.add(likely, BorderLayout.NORTH);
+        scoreBody.add(heatmap, BorderLayout.NORTH);
+        scoreBody.add(likelyWrap, BorderLayout.CENTER);
+        Theme.Card scoreCard = Theme.titled("Scorelines",
+                Theme.label("% chance of each score", Theme.SMALL, Theme.TEXT_MUTED), scoreBody);
+
+        JPanel matchArea = new JPanel(new BorderLayout(Theme.S4, 0));
         matchArea.setOpaque(false);
         matchArea.add(left, BorderLayout.CENTER);
-        heatmap.setBorder(Theme.outline());
-        matchArea.add(heatmap, BorderLayout.EAST);
+        matchArea.add(scoreCard, BorderLayout.EAST);
 
         // ---- bottom: gameweek predictions
-        Theme.StripedRenderer right = new Theme.StripedRenderer();
-        right.setHorizontalAlignment(SwingConstants.RIGHT);
-        Theme.StripedRenderer centre = new Theme.StripedRenderer();
-        centre.setHorizontalAlignment(SwingConstants.CENTER);
+        Theme.StripedRenderer right = new Theme.StripedRenderer().align(SwingConstants.RIGHT);
+        Theme.StripedRenderer mono = new Theme.StripedRenderer().mono().align(SwingConstants.CENTER);
+        Theme.StripedRenderer monoMuted = new Theme.StripedRenderer().mono().secondary().align(SwingConstants.CENTER);
         gwModel = new ListTableModel<>(List.of(
                 new Col<Object[]>("Home", String.class, 140, r -> data.team(fx(r).homeId()).name(), right),
                 new Col<Object[]>("Away", String.class, 140, r -> data.team(fx(r).awayId()).name()),
-                new Col<Object[]>("Home win", Double.class, 75, r -> pr(r).homeWin(), new Theme.PercentRenderer()),
-                new Col<Object[]>("Draw", Double.class, 65, r -> pr(r).draw(), new Theme.PercentRenderer()),
-                new Col<Object[]>("Away win", Double.class, 75, r -> pr(r).awayWin(), new Theme.PercentRenderer()),
-                new Col<Object[]>("xG (H-A)", String.class, 80,
-                        r -> String.format("%.2f - %.2f", pr(r).homeXg(), pr(r).awayXg()), centre),
-                new Col<Object[]>("Likely score", String.class, 85, r -> score(pr(r).topScores(1).get(0)), centre),
-                new Col<Object[]>("Over 2.5", Double.class, 70, r -> pr(r).over(2.5), new Theme.PercentRenderer()),
-                new Col<Object[]>("BTTS", Double.class, 60, r -> pr(r).bothTeamsScore(), new Theme.PercentRenderer()),
-                new Col<Object[]>("Result", String.class, 70, r -> fx(r).hasResult()
-                        ? fx(r).homeGoals() + " - " + fx(r).awayGoals() : "", centre)
+                new Col<Object[]>("Home win", Double.class, 76, r -> pr(r).homeWin(), new Theme.PercentRenderer()),
+                new Col<Object[]>("Draw", Double.class, 64, r -> pr(r).draw(), new Theme.PercentRenderer()),
+                new Col<Object[]>("Away win", Double.class, 76, r -> pr(r).awayWin(), new Theme.PercentRenderer()),
+                new Col<Object[]>("xG", String.class, 112,
+                        r -> String.format("%.2f – %.2f", pr(r).homeXg(), pr(r).awayXg()), monoMuted),
+                new Col<Object[]>("Likely score", String.class, 88, r -> score(pr(r).topScores(1).get(0)), monoMuted),
+                new Col<Object[]>("Over 2.5", Double.class, 72, r -> pr(r).over(2.5), new Theme.PercentRenderer()),
+                new Col<Object[]>("BTTS", Double.class, 64, r -> pr(r).bothTeamsScore(), new Theme.PercentRenderer()),
+                new Col<Object[]>("Result", String.class, 72, r -> fx(r).hasResult()
+                        ? fx(r).homeGoals() + " – " + fx(r).awayGoals() : "", mono)
         ));
         JTable gwTable = gwModel.createTable();
         gwTable.getSelectionModel().addListSelectionListener(e -> {
@@ -126,18 +150,19 @@ public class PredictorPanel extends JPanel implements ListTableModel.DataView {
         });
         gwBox.addActionListener(e -> fillGameweek());
 
-        JPanel gwPanel = new JPanel(new BorderLayout(0, 6));
+        JPanel gwPanel = new JPanel(new BorderLayout(0, Theme.S3));
         gwPanel.setOpaque(false);
-        JPanel gwHeader = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        gwHeader.setOpaque(false);
-        gwHeader.add(Theme.label("Gameweek predictions", Theme.TITLE, Theme.TEXT));
-        gwHeader.add(gwBox);
-        gwHeader.add(Theme.label("Select a row to load it above.", Theme.SMALL, Theme.TEXT_MUTED));
+        Theme.Toolbar gwHeader = new Theme.Toolbar()
+                .add(Theme.label("Gameweek predictions", Theme.H2, Theme.TEXT), Theme.S4)
+                .add(gwBox, Theme.S4)
+                .add(Theme.label("Select a row to load it above", Theme.SMALL, Theme.TEXT_MUTED), 0);
         gwPanel.add(gwHeader, BorderLayout.NORTH);
         gwPanel.add(ListTableModel.scroll(gwTable), BorderLayout.CENTER);
 
+        gwPanel.setMinimumSize(new Dimension(0, 160));
+        gwPanel.setPreferredSize(new Dimension(0, 200));
         JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, matchArea, gwPanel);
-        split.setResizeWeight(0.55);
+        split.setResizeWeight(1.0); // extra height goes to the match; the gameweek table keeps ~4 rows
         split.setBorder(null);
         split.setOpaque(false);
 
@@ -145,9 +170,18 @@ public class PredictorPanel extends JPanel implements ListTableModel.DataView {
         add(split, BorderLayout.CENTER);
     }
 
+    private static JPanel column(String title) {
+        JPanel p = new JPanel(new GridLayout(0, 1, 0, 0));
+        p.setOpaque(false);
+        JLabel l = Theme.label(title, Theme.SMALL, Theme.TEXT_MUTED);
+        l.setVerticalAlignment(SwingConstants.BOTTOM);
+        p.add(l);
+        return p;
+    }
+
     private static Fixture fx(Object[] r) { return (Fixture) r[0]; }
     private static Prediction pr(Object[] r) { return (Prediction) r[1]; }
-    private static String score(double[] s) { return (int) s[0] + " - " + (int) s[1]; }
+    private static String score(double[] s) { return (int) s[0] + " – " + (int) s[1]; }
 
     @Override public void setData(LeagueData data, MatchModel model) {
         this.data = data;
@@ -192,42 +226,43 @@ public class PredictorPanel extends JPanel implements ListTableModel.DataView {
         Team home = (Team) homeBox.getSelectedItem(), away = (Team) awayBox.getSelectedItem();
         if (home == null || away == null) return;
         if (home.id() == away.id()) {
-            headline.setText("Pick two different teams");
+            headline.setText("Pick two different clubs");
             return;
         }
         Prediction p = model.predict(home.id(), away.id());
-        headline.setText(home.name() + "  v  " + away.name());
+        String hs = home.shortName(), as = away.shortName();
+        headline.setText(home.name() + " v " + away.name());
+        scorebug.setText(Theme.scorebug(hs, String.format("%.2f", p.homeXg()), String.format("%.2f", p.awayXg()), as));
 
         TableRow hr = row(home.id()), ar = row(away.id());
-        context.setText(String.format(
-                "<html>Expected goals: <b>%.2f - %.2f</b> &nbsp;&middot;&nbsp; Table: %s %s, %s %s "
-                        + "&nbsp;&middot;&nbsp; Attack/defence ratings: %s %.2f/%.2f, %s %.2f/%.2f</html>",
-                p.homeXg(), p.awayXg(), home.shortName(), ordinal(hr.position), away.shortName(), ordinal(ar.position),
-                home.shortName(), model.attack(home.id()), model.defence(home.id()),
-                away.shortName(), model.attack(away.id()), model.defence(away.id())));
+        context.setText(String.format("%s %s, %s %s in the table   ·   attack / defence  %s %.2f / %.2f,  %s %.2f / %.2f",
+                hs, Theme.ordinal(hr.position), as, Theme.ordinal(ar.position),
+                hs, model.attack(home.id()), model.defence(home.id()),
+                as, model.attack(away.id()), model.defence(away.id())));
 
         outcome.setData(home.name(), p.homeWin(), p.draw(), p.awayWin(), away.name());
-        heatmap.setData(p.matrix(), home.shortName(), away.shortName());
+        heatmap.setData(p.matrix(), hs, as);
 
-        statGrid.removeAll();
-        statGrid.add(card("Over 1.5 goals", p.over(1.5)));
-        statGrid.add(card("Over 2.5 goals", p.over(2.5)));
-        statGrid.add(card("Over 3.5 goals", p.over(3.5)));
-        statGrid.add(card("Both teams score", p.bothTeamsScore()));
-        statGrid.add(card(home.shortName() + " clean sheet", p.homeCleanSheet()));
-        statGrid.add(card(away.shortName() + " clean sheet", p.awayCleanSheet()));
-        statGrid.add(card(home.shortName() + " win by 2+", p.homeWinBy(2)));
-        statGrid.add(card(away.shortName() + " win by 2+", p.awayWinBy(2)));
+        markets[0].set("Over 1.5 goals", p.over(1.5));
+        markets[1].set("Over 2.5 goals", p.over(2.5));
+        markets[2].set("Over 3.5 goals", p.over(3.5));
+        markets[3].set("Both teams score", p.bothTeamsScore());
+        markets[4].set(hs + " clean sheet", p.homeCleanSheet());
+        markets[5].set(as + " clean sheet", p.awayCleanSheet());
+        markets[6].set(hs + " win by 2+", p.homeWinBy(2));
+        markets[7].set(as + " win by 2+", p.awayWinBy(2));
 
-        topScores.removeAll();
-        topScores.add(Theme.label("Most likely scores", Theme.BOLD, Theme.TEXT));
-        topScores.add(Box.createVerticalStrut(4));
+        likely.removeAll();
         for (double[] s : p.topScores(5)) {
-            topScores.add(Theme.label(String.format("%s %d - %d %s     %s", home.shortName(), (int) s[0], (int) s[1],
-                    away.shortName(), Theme.pct(s[2])), Theme.BASE, Theme.TEXT_SECONDARY));
+            JPanel r = new JPanel(new BorderLayout());
+            r.setOpaque(false);
+            r.add(Theme.label(Theme.scorebug(hs, String.valueOf((int) s[0]), String.valueOf((int) s[1]), as),
+                    Theme.MONO_SMALL, Theme.TEXT), BorderLayout.WEST);
+            r.add(Theme.label(Theme.pct(s[2]), Theme.MONO_SMALL, Theme.TEXT_SECONDARY), BorderLayout.EAST);
+            r.setPreferredSize(new Dimension(0, 20));
+            likely.add(r);
         }
-        statGrid.revalidate();
-        topScores.revalidate();
+        likely.revalidate();
         repaint();
     }
 
@@ -235,20 +270,46 @@ public class PredictorPanel extends JPanel implements ListTableModel.DataView {
         return data.table().stream().filter(r -> r.team.id() == teamId).findFirst().orElseThrow();
     }
 
-    private static String ordinal(int n) {
-        String suf = (n % 100 >= 11 && n % 100 <= 13) ? "th" : switch (n % 10) {
-            case 1 -> "st"; case 2 -> "nd"; case 3 -> "rd"; default -> "th";
-        };
-        return n + suf;
-    }
+    /** One market: label, a thin probability bar, the probability and its fair decimal odds. 32px tall. */
+    private static final class MarketRow extends JComponent {
+        private String label = "";
+        private double p;
 
-    /** A probability "stat tile": label, big number, and the fair decimal odds it implies. */
-    private static JPanel card(String label, double p) {
-        JPanel c = new Theme.Card(new BorderLayout(0, 2));
-        c.add(Theme.label(label, Theme.SMALL, Theme.TEXT_SECONDARY), BorderLayout.NORTH);
-        c.add(Theme.label(Theme.pct(p), Theme.BASE.deriveFont(java.awt.Font.BOLD, 22f), Theme.TEXT), BorderLayout.CENTER);
-        c.add(Theme.label(p > 0 ? String.format("Fair odds %.2f", 1 / p) : " ", Theme.SMALL, Theme.TEXT_MUTED),
-                BorderLayout.SOUTH);
-        return c;
+        void set(String label, double p) { this.label = label; this.p = p; repaint(); }
+
+        @Override public Dimension getPreferredSize() { return new Dimension(280, Theme.ROW_H); }
+
+        @Override protected void paintComponent(Graphics g0) {
+            Graphics2D g = (Graphics2D) g0.create();
+            Theme.antialias(g);
+            int w = getWidth(), h = getHeight();
+            g.setFont(Theme.BASE);
+            FontMetrics fm = g.getFontMetrics();
+            int baseline = (h - fm.getHeight()) / 2 + fm.getAscent();
+            g.setColor(Theme.TEXT_SECONDARY);
+            g.drawString(label, 0, baseline);
+
+            g.setFont(Theme.MONO);
+            FontMetrics mm = g.getFontMetrics();
+            String odds = p > 0 ? String.format("%.2f", 1 / p) : "-";
+            String pct = Theme.pct(p);
+            int oddsW = mm.stringWidth("00.00"), pctW = mm.stringWidth("100.0%");
+            int oddsX = w - oddsW, pctX = oddsX - Theme.S4 - pctW;
+            g.setColor(Theme.TEXT_MUTED);
+            g.drawString(odds, w - mm.stringWidth(odds), baseline);
+            g.setColor(Theme.TEXT);
+            g.drawString(pct, pctX + pctW - mm.stringWidth(pct), baseline);
+
+            int trackX = 132, trackW = pctX - Theme.S4 - trackX, y = h / 2 - 2;
+            if (trackW > 24) {
+                g.setColor(Theme.TRACK);
+                g.fillRoundRect(trackX, y, trackW, 4, 4, 4);
+                g.setColor(Theme.TEXT_MUTED);
+                g.fillRoundRect(trackX, y, Math.max(4, (int) Math.round(trackW * p)), 4, 4, 4);
+            }
+            g.setColor(Theme.GRID);
+            g.fillRect(0, h - 1, w, 1);
+            g.dispose();
+        }
     }
 }

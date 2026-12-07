@@ -17,7 +17,6 @@ import javax.swing.SpinnerNumberModel;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import java.awt.BorderLayout;
-import java.awt.FlowLayout;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.List;
@@ -31,56 +30,44 @@ public class PlayersPanel extends JPanel implements ListTableModel.DataView {
     private final JComboBox<Object> posBox = new JComboBox<>();
     private final JTextField search = new JTextField(14);
     private final JSpinner minMinutes = new JSpinner(new SpinnerNumberModel(1, 0, 4000, 90));
-    private final JLabel count = Theme.label("", Theme.SMALL, Theme.TEXT_SECONDARY);
+    private final JLabel count = Theme.label("", Theme.MONO_SMALL, Theme.TEXT_MUTED);
     private boolean updating;
 
     public PlayersPanel() {
-        super(new BorderLayout(0, 10));
-        setBackground(Theme.PAGE);
-        setBorder(Theme.padding(16));
+        Theme.page(this);
 
         tableModel = new ListTableModel<>(List.of(
                 new Col<Player>("Player", String.class, 150, Player::webName),
-                new Col<Player>("Club", String.class, 110, p -> data.team(p.teamId()).name()),
-                new Col<Player>("Pos", String.class, 45, p -> p.position().name()),
-                new Col<Player>("Mins", Integer.class, 55, Player::minutes),
-                new Col<Player>("Starts", Integer.class, 50, Player::starts),
-                new Col<Player>("Goals", Integer.class, 50, Player::goals),
-                new Col<Player>("Assists", Integer.class, 55, Player::assists),
-                new Col<Player>("G+A", Integer.class, 45, p -> p.goals() + p.assists()),
-                new Col<Player>("xG", Double.class, 50, Player::xG),
-                new Col<Player>("xA", Double.class, 50, Player::xA),
-                new Col<Player>("G/90", Double.class, 50, Player::goalsPer90),
-                new Col<Player>("xGI/90", Double.class, 55, Player::xgiPer90),
-                new Col<Player>("Clean sheets", Integer.class, 80, Player::cleanSheets),
-                new Col<Player>("Saves", Integer.class, 50, Player::saves),
+                new Col<Player>("Club", String.class, 110, p -> data.team(p.teamId()).name(), new Theme.StripedRenderer().secondary()),
+                new Col<Player>("Pos", String.class, 48, p -> p.position().name(), new Theme.StripedRenderer().mono().secondary()),
+                new Col<Player>("Mins", Integer.class, 60, Player::minutes),
+                new Col<Player>("Starts", Integer.class, 64, Player::starts),
+                new Col<Player>("Goals", Integer.class, 64, Player::goals),
+                new Col<Player>("Assists", Integer.class, 72, Player::assists),
+                new Col<Player>("G+A", Integer.class, 56, p -> p.goals() + p.assists()),
+                new Col<Player>("xG", Double.class, 56, Player::xG),
+                new Col<Player>("xA", Double.class, 56, Player::xA),
+                new Col<Player>("G/90", Double.class, 64, Player::goalsPer90),
+                new Col<Player>("xGI/90", Double.class, 72, Player::xgiPer90),
+                new Col<Player>("Clean sheets", Integer.class, 100, Player::cleanSheets),
+                new Col<Player>("Saves", Integer.class, 64, Player::saves),
                 new Col<Player>("YC", Integer.class, 40, Player::yellowCards),
                 new Col<Player>("RC", Integer.class, 40, Player::redCards),
-                new Col<Player>("Bonus", Integer.class, 50, Player::bonus),
-                new Col<Player>("FPL pts", Integer.class, 60, Player::totalPoints),
-                new Col<Player>("Form", Double.class, 50, Player::form),
-                new Col<Player>("Price £m", Double.class, 65, Player::price, new Theme.NumberRenderer("%.1f")),
-                new Col<Player>("Owned %", Double.class, 65, Player::selectedByPct, new Theme.NumberRenderer("%.1f")),
-                new Col<Player>("Status", String.class, 90, Player::availability)
+                new Col<Player>("Bonus", Integer.class, 64, Player::bonus),
+                new Col<Player>("FPL pts", Integer.class, 72, Player::totalPoints),
+                new Col<Player>("Form", Double.class, 60, Player::form),
+                new Col<Player>("Price £m", Double.class, 84, Player::price, new Theme.NumberRenderer("%.1f")),
+                new Col<Player>("Owned %", Double.class, 84, Player::selectedByPct, new Theme.NumberRenderer("%.1f")),
+                new Col<Player>("Status", String.class, 96, Player::availability, new Theme.StripedRenderer().secondary())
         ));
         JTable table = tableModel.createTable();
         table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
         // Default: most goal involvements first.
         table.getRowSorter().setSortKeys(List.of(new javax.swing.RowSorter.SortKey(7, javax.swing.SortOrder.DESCENDING)));
 
-        JPanel filters = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        filters.setOpaque(false);
-        filters.add(Theme.label("Players", Theme.TITLE, Theme.TEXT));
-        filters.add(javax.swing.Box.createHorizontalStrut(16));
-        filters.add(Theme.label("Search", Theme.SMALL, Theme.TEXT_SECONDARY));
-        filters.add(search);
-        filters.add(Theme.label("Team", Theme.SMALL, Theme.TEXT_SECONDARY));
-        filters.add(teamBox);
-        filters.add(Theme.label("Position", Theme.SMALL, Theme.TEXT_SECONDARY));
-        filters.add(posBox);
-        filters.add(Theme.label("Min. minutes", Theme.SMALL, Theme.TEXT_SECONDARY));
-        filters.add(minMinutes);
-        filters.add(count);
+        Theme.Toolbar filters = new Theme.Toolbar().title("Players")
+                .field("Search", search).field("Team", teamBox).field("Position", posBox)
+                .field("Min. minutes", minMinutes).right(count);
 
         teamBox.addActionListener(e -> refilter());
         posBox.addActionListener(e -> refilter());
@@ -93,16 +80,16 @@ public class PlayersPanel extends JPanel implements ListTableModel.DataView {
 
         add(filters, BorderLayout.NORTH);
         add(ListTableModel.scroll(table), BorderLayout.CENTER);
-        add(Theme.label("Click a column header to sort (click again to reverse). xG/xA = expected goals/assists. "
-                + "Hover a row for the player's full name and injury news.", Theme.SMALL, Theme.TEXT_MUTED), BorderLayout.SOUTH);
+        add(Theme.note("xG and xA are expected goals and assists. Click a column header to sort, again to reverse. "
+                + "Hover a row for the player's full name and injury news."), BorderLayout.SOUTH);
 
         table.addMouseMotionListener(new java.awt.event.MouseMotionAdapter() {
             @Override public void mouseMoved(java.awt.event.MouseEvent e) {
                 int row = table.rowAtPoint(e.getPoint());
                 if (row < 0) { table.setToolTipText(null); return; }
                 Player p = tableModel.rowAt(table.convertRowIndexToModel(row));
-                String news = p.news() == null || p.news().isBlank() ? "" : "<br><i>" + p.news() + "</i>";
-                table.setToolTipText("<html><b>" + p.fullName() + "</b> - " + p.position().label + news + "</html>");
+                String news = p.news() == null || p.news().isBlank() ? "" : "<br>" + p.news();
+                table.setToolTipText("<html>" + p.fullName() + " · " + p.position().label + news + "</html>");
             }
         });
     }
